@@ -163,6 +163,18 @@ class PresetsTab(QWidget):
         self._lumen_swatch = QLabel()
         self._lumen_swatch.setFixedSize(26, 26)
         h.addWidget(self._lumen_swatch)
+        self._lumen_soft = QCheckBox("Softer core")
+        self._lumen_soft.setChecked(True)
+        self._lumen_soft.setToolTip("The core's light is turned down (Beam -> Aura), so it takes "
+                                    "the colour instead of glowing white.")
+        self._lumen_soft.setStyleSheet("QCheckBox { border: none; }")
+        h.addWidget(self._lumen_soft)
+        self._lumen_glow = QComboBox()
+        for f in weapon_colors.GLOW_CHOICES:
+            self._lumen_glow.addItem(f"Glow x{f:g}", f)
+        self._lumen_glow.setCurrentIndex(list(weapon_colors.GLOW_CHOICES).index(2.0))
+        self._lumen_glow.setToolTip("Size of the glow around the core")
+        h.addWidget(self._lumen_glow)
         save = QPushButton("Save as mod")
         save.setStyleSheet("QPushButton { " + button_css("primary") + " font-weight: bold; "
                            "padding: 6px 14px; }")
@@ -215,7 +227,8 @@ class PresetsTab(QWidget):
         cname = self._lumen_combo.currentText()
         try:
             mod = weapon_colors.build_mod(weapon_colors.read_files(gp, wid), hexc,
-                                         title=f"{wname} - {cname}", weapon=wid)
+                                         title=f"{wname} - {cname}", weapon=wid,
+                                         **self._lumen_options())
         except Exception as e:  # noqa: BLE001
             log.warning("Weapon effect colour failed: %s", e)
             QMessageBox.critical(self, "Weapon effect colour", str(e))
@@ -232,6 +245,10 @@ class PresetsTab(QWidget):
             self, "Save as mod",
             f"Saved ({n} colour values).\n\nLoad the file in DMM, activate it and mount. "
             f"Only one colour mod per weapon at a time.\n\nFile: {path}")
+
+    def _lumen_options(self) -> dict:
+        return {"soft_core": self._lumen_soft.isChecked(),
+                "glow": float(self._lumen_glow.currentData() or 1.0)}
 
     def _lumen_save_pack(self) -> None:
         """Several colours of one weapon as one DMM pack (choice in DMM)."""
@@ -258,7 +275,7 @@ class PresetsTab(QWidget):
             hexes = dict(colours)
             variants = [(f"{wname} - {name}",
                          weapon_colors.build_mod(files, hexes[name], title=f"{wname} - {name}",
-                                                 weapon=wid))
+                                                 weapon=wid, **self._lumen_options()))
                         for name in picked]
         except Exception as e:  # noqa: BLE001
             log.warning("Weapon effect colour pack failed: %s", e)

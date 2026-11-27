@@ -11,6 +11,7 @@ emitters (EmitterRenderData._emissiveColor / _color and a few light colours),
 e.g. (0.4287, 0.0203, 0.1946). Found 16.11.2026 (game 2.05.00): 13 different
 pink values, 39 places in the four files.
 
+(Up to 2.6.6: byte search for these values, see build_mod for what changed.)
 A recolour keeps each value's brightness (HSV value, may be > 1 = HDR glow)
 and its relative saturation and puts the chosen hue on it - so the glow
 stays as bright as the game's. Every value is 12 bytes (3 floats) at the same
@@ -60,7 +61,7 @@ WEAPONS = {
 # Fully saturated colours: the beam's bright core blooms towards white in the
 # game (since 2.05.01/2.06), so paler presets came out almost white.
 PRESETS: List[Tuple[str, str]] = [
-    ("Blue", "#0018ff"), ("Ice Blue", "#00a8ff"), ("Cyan", "#00e0ff"), ("Teal", "#00c896"),
+    ("Blue", "#0000ff"), ("Ice Blue", "#00a8ff"), ("Cyan", "#00e0ff"), ("Teal", "#00c896"),
     ("Green", "#00ff28"), ("Toxic Green", "#8cff00"), ("Yellow", "#ffe800"), ("Gold", "#ffb000"),
     ("Orange", "#ff6000"), ("Red", "#ff0000"), ("Crimson Red", "#c80018"), ("Magenta", "#ff00c8"),
     ("Purple", "#6a00ff"), ("Violet", "#9a30ff"), ("Silver", "#c9d3e6"), ("White", "#ffffff"),
@@ -109,34 +110,89 @@ def recolor(old: Tuple[float, float, float], color: str,
     return (nr * k, ng * k, nb * k)
 
 
+COLOR_FIELDS = ("_emissiveColor", "_color", "_precomputeEmissiveLightLinearColor")
+SCALE_FIELDS = ("_scaleMin", "_scaleMax", "_particleScaleMax")
+GLOW_CHOICES = (1.0, 1.5, 2.0, 2.5)
+
+
+def _emitters(doc):
+    """(EmitterData node, name, light preset) of an effect read by cdmw."""
+    out = []
+    for em in doc.root.find("EmitterData"):
+        nm = em.value("_emitterDataName")
+        rd = em.child("_renderData")
+        lp = rd.value("_emissiveLightPreset") if hasattr(rd, "value") else None
+        out.append((em, nm.value if nm else "", lp.value if lp else None))
+    return out
+
+
 def build_mod(files: Dict[str, bytes], color: str, title: str = "",
-              weapon: str = "lumen") -> dict:
-    """DMM byte-patch mod that recolours `weapon`'s effect to `color`."""
+              weapon: str = "lumen", soft_core: bool = True, glow: float = 1.0) -> dict:
+    """DMM byte-patch mod that recolours `weapon`'s effect to `color`.
+
+    The effect files are read with the effect reader of CDMW (cdmw/, MIT): only
+    real colour fields change (emissive colour, colour, precomputed light colour),
+    each keeping its brightness (peak channel) and taking the chosen colour.
+    soft_core: the core's light preset "Beam" (800 nit, blooms to white) becomes
+    "Aura" (200 nit) - same length, so the colour shows in the core (tested
+    27.11.2026, game 2.06.00). glow: size factor for the glow parts (every
+    emitter except the core and the sparks: _scaleMin/_scaleMax/_particleScaleMax).
+    Up to 2.6.6 the tool searched colour values by bytes and also hit 4 particle
+    sizes and 7 distances; that is gone."""
+    from cdmw.core.effect_binary import decode_effect_binary
     w = WEAPONS[weapon]
     name = title or f"{w['name']} {color.upper()}"
+    rgb = _parse_hex(color)
     patches = []
-    total = 0
+    n_col = n_size = n_core = 0
     for fname in w["files"]:
         data = files.get(fname)
         if not data:
             continue
-        changes = []
-        for off, raw in find_spots(data, weapon):
-            old = struct.unpack("<3f", raw)
-            new = struct.pack("<3f", *recolor(old, color, w.get("ref_sat", GAME_PINK_SAT)))
-            if new == raw:
-                continue
-            changes.append({"offset": off,
-                            "label": "beam colour (%.3f, %.3f, %.3f) -> %s" % (old + (color,)),
-                            "original": raw.hex(), "patched": new.hex()})
+        doc = decode_effect_binary(data)
+        if not doc.walk_complete:
+            raise ValueError(f"{fname}: the effect file could not be read completely.")
+        ch: Dict[int, Tuple[bytes, bytes, str]] = {}
+        for node in doc.root.walk():
+            for v in node.values:
+                if v.name in COLOR_FIELDS and v.type_name == "float3":
+                    old = struct.unpack("<3f", v.raw)
+                    peak = max(old)
+                    if peak <= 0:
+                        continue
+                    new = struct.pack("<3f", *(c * peak for c in rgb))
+                    if new != v.raw:
+                        ch[v.offset] = (v.raw, new, f"{v.name} (%.3f, %.3f, %.3f) -> {color}" % old)
+                        n_col += 1
+        for em, ename, preset in _emitters(doc):
+            core = preset == "Beam"
+            if core and soft_core:
+                v = em.child("_renderData").value("_emissiveLightPreset")
+                pos = data.find(b"Beam", v.offset)
+                ch[pos] = (b"Beam", b"Aura", f"{ename}: light preset Beam -> Aura (softer core)")
+                n_core += 1
+            if glow != 1.0 and not core and "spark" not in ename:
+                for node in em.walk():
+                    for v in node.values:
+                        if v.name in SCALE_FIELDS and v.type_name == "float3":
+                            new = struct.pack("<3f", *(x * glow for x in struct.unpack("<3f", v.raw)))
+                            ch[v.offset] = (v.raw, new, f"{ename}: {v.name} x{glow:g} (glow size)")
+                            n_size += 1
+        changes = [{"offset": o, "label": lab, "original": a.hex(), "patched": b.hex()}
+                   for o, (a, b, lab) in sorted(ch.items())]
         if changes:
-            total += len(changes)
             patches.append({"game_file": f"effect/{fname}", "source_group": GROUP,
                             "changes": changes})
-    if not total:
+    if not n_col:
         raise ValueError(f"The colours of {w['name']} were not found in the game files.")
-    info = {"title": name, "version": "1.0", "author": "CrimsonGameMods",
-            "description": f"{w['name']}: effect colour {color} ({total} colour values)."
+    extra = []
+    if n_core:
+        extra.append("softer core")
+    if n_size:
+        extra.append(f"glow x{glow:g}")
+    info = {"title": name, "version": "1.1", "author": "CrimsonGameMods",
+            "description": f"{w['name']}: effect colour {color} ({n_col} colour values"
+                           + (", " + ", ".join(extra) if extra else "") + ")."
                            + (" Needs the DLC." if w.get("dlc") else "")}
     if w.get("dlc"):
         info["requires_dlc"] = True
