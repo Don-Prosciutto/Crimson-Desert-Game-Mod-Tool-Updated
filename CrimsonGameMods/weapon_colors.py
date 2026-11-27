@@ -112,7 +112,7 @@ def recolor(old: Tuple[float, float, float], color: str,
 
 COLOR_FIELDS = ("_emissiveColor", "_color", "_precomputeEmissiveLightLinearColor")
 SCALE_FIELDS = ("_scaleMin", "_scaleMax", "_particleScaleMax")
-GLOW_CHOICES = (1.0, 1.5, 2.0, 2.5)
+GLOW_CHOICES = (1.0, 1.5, 2.0)        # beam size: normal, x1.5, x2
 
 
 def _emitters(doc):
@@ -176,7 +176,7 @@ def build_mod(files: Dict[str, bytes], color: str, title: str = "",
                     for v in node.values:
                         if v.name in SCALE_FIELDS and v.type_name == "float3":
                             new = struct.pack("<3f", *(x * glow for x in struct.unpack("<3f", v.raw)))
-                            ch[v.offset] = (v.raw, new, f"{ename}: {v.name} x{glow:g} (glow size)")
+                            ch[v.offset] = (v.raw, new, f"{ename}: {v.name} x{glow:g} (beam size)")
                             n_size += 1
         changes = [{"offset": o, "label": lab, "original": a.hex(), "patched": b.hex()}
                    for o, (a, b, lab) in sorted(ch.items())]
@@ -189,7 +189,7 @@ def build_mod(files: Dict[str, bytes], color: str, title: str = "",
     if n_core:
         extra.append("softer core")
     if n_size:
-        extra.append(f"glow x{glow:g}")
+        extra.append(f"beam size x{glow:g}")
     info = {"title": name, "version": "1.1", "author": "CrimsonGameMods",
             "description": f"{w['name']}: effect colour {color} ({n_col} colour values"
                            + (", " + ", ".join(extra) if extra else "") + ")."

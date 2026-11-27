@@ -171,9 +171,9 @@ class PresetsTab(QWidget):
         h.addWidget(self._lumen_soft)
         self._lumen_glow = QComboBox()
         for f in weapon_colors.GLOW_CHOICES:
-            self._lumen_glow.addItem(f"Glow x{f:g}", f)
+            self._lumen_glow.addItem("Beam size: normal" if f == 1.0 else f"Beam size: x{f:g}", f)
         self._lumen_glow.setCurrentIndex(list(weapon_colors.GLOW_CHOICES).index(2.0))
-        self._lumen_glow.setToolTip("Size of the glow around the core")
+        self._lumen_glow.setToolTip("Size of the beam's glow around the core (normal = as in the game)")
         h.addWidget(self._lumen_glow)
         save = QPushButton("Save as mod")
         save.setStyleSheet("QPushButton { " + button_css("primary") + " font-weight: bold; "
