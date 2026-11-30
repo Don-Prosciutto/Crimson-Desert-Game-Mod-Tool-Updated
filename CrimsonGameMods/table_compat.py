@@ -217,6 +217,12 @@ def _convert_pair(native, game_dir, group, dir_path, stem, ext):
                     _converted[hashlib.sha1(oh).hexdigest()] = stem
             else:
                 log.warning("table %s: 2.06 layout does not convert exactly, left as is", stem)
+        elif "." in stem and _parser() is not None:
+            # Game 2.06.01 ships the DLC tables in the old layout again (name in
+            # the record, key + offset index) but with the 2.06 record fields.
+            # The old record readers must treat them like converted ones.
+            with _lock:
+                _converted[hashlib.sha1(head).hexdigest()] = stem
     except Exception as e:  # noqa: BLE001 - a missing sibling etc.: hand out as stored
         log.debug("table %s: no conversion (%s)", stem, e)
     with _lock:
