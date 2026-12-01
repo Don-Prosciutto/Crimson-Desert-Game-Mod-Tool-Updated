@@ -754,6 +754,8 @@ class ItemBuffsTab(QWidget):
             act_sync.triggered.connect(self._buff_sync_community_names)
 
             more_menu.addSeparator()
+            self._add_dmm_items_actions(more_menu)
+            more_menu.addSeparator()
             
             # "Verify Applied Overlay" removed (2.03.02): always crashed, and its
             # checks were written for Universal Proficiency v2.
@@ -839,6 +841,11 @@ class ItemBuffsTab(QWidget):
                 "Applies iteminfo.pabgb intents to your current data so the "
                 "changes appear when you select those items here.")
             act_import_field_json.triggered.connect(self._buff_import_field_json)
+            act_import_folder = import_mod_menu.addAction("Import Mod Folder...")
+            act_import_folder.setToolTip(
+                "Turn a mod folder with an iteminfo table back into editable items:\n"
+                "every field that mod changed becomes editable here.")
+            act_import_folder.triggered.connect(self._buff_import_mod_folder)
             # END Import Menu
             
             export_mod_btn = QPushButton("Export")
@@ -1202,21 +1209,7 @@ class ItemBuffsTab(QWidget):
 
             more_menu.addSeparator()
 
-            act_dmm = more_menu.addAction("Read items from enabled DMM mods")
-            act_dmm.setCheckable(True)
-            act_dmm.setChecked(bool(self._config.get("itembuffs_read_dmm_items", False)))
-            act_dmm.setToolTip(
-                "Off by default. When on, Load from Game also reads the items that your enabled "
-                "DMM mods add (read only), so you can find and edit them. An export that edits "
-                "such an item needs that mod enabled and loaded before it in DMM.")
-
-            def _toggle_dmm_items(on: bool) -> None:
-                self._config["itembuffs_read_dmm_items"] = bool(on)
-                self.config_save_requested.emit()
-                self._buff_status_label.setText(
-                    "Items from DMM mods: " + ("on" if on else "off") + " - click Load from Game again.")
-            act_dmm.toggled.connect(_toggle_dmm_items)
-            more_menu.addAction("Show discovered mod items…", self._buff_show_mod_sources)
+            self._add_dmm_items_actions(more_menu)
             act_save = more_menu.addAction("Save edits as config (not a mod)...")
             act_save.setToolTip("Saves your edits to load them into this tool again later. This is not a mod: DMM cannot load it. To make a mod, use Export as Field JSON (v3).")
             act_save.triggered.connect(self._buff_save_config)
@@ -3737,6 +3730,30 @@ class ItemBuffsTab(QWidget):
         finally:
             self._buff_force_vanilla = False
 
+    def _add_dmm_items_actions(self, menu) -> None:
+        """'Read items from enabled DMM mods' switch + the list of what was read."""
+        act = menu.addAction("Read items from enabled DMM mods")
+        act.setCheckable(True)
+        act.setChecked(bool(self._config.get("itembuffs_read_dmm_items", False)))
+        act.setToolTip(
+            "Off by default. When on, Load from game also reads the items that your enabled "
+            "DMM mods add (read only), so you can find and edit them. An export that edits "
+            "such an item needs that mod enabled and loaded before it in DMM.")
+
+        def toggled(on: bool) -> None:
+            self._config["itembuffs_read_dmm_items"] = bool(on)
+            self.config_save_requested.emit()
+            for other in getattr(self, "_dmm_items_actions", []):
+                if other is not act and other.isChecked() != bool(on):
+                    other.blockSignals(True)
+                    other.setChecked(bool(on))
+                    other.blockSignals(False)
+            self._buff_status_label.setText(
+                "Items from DMM mods: " + ("on" if on else "off") + " - click Load from game again.")
+        act.toggled.connect(toggled)
+        self._dmm_items_actions = getattr(self, "_dmm_items_actions", []) + [act]
+        menu.addAction("Show discovered mod items…", self._buff_show_mod_sources)
+
     def _buff_discover_mod_items(self, raw: bytes, source: str) -> tuple[bytes, str]:
         from mod_items import locate_dmm, load_items, rebase_overlay
         self._buff_mod_discovery = None
@@ -3753,7 +3770,7 @@ class ItemBuffsTab(QWidget):
         if not self._config.get("itembuffs_read_dmm_items", False):
             self._buff_discovery_summary = (
                 "Items from DMM mods are not read. Turn on More > Read items from "
-                "enabled DMM mods, then Load from Game again.")
+                "enabled DMM mods, then Load from game again.")
             return raw, source
         game = self._buff_patcher.game_path
         dmm_dir = locate_dmm(self._config, game)
@@ -4017,8 +4034,9 @@ class ItemBuffsTab(QWidget):
             t3 = time.perf_counter()
 
             self._buff_use_structural = True
-            if hasattr(self, '_bottom_bar_wrap'):
-                self._bottom_bar_wrap.setVisible(True)
+            # The old bottom bar stays hidden: Export, Create item, Import (incl.
+            # Mod Folder) and More (incl. DMM items, configs) are in the toolbar
+            # at the top - two "More" menus confused people (Allan, 01.12.2026).
             self._buff_status_label.setText(
                 f"Extracted (Rust, source: {_buff_source}): "
                 f"{len(self._buff_data):,} bytes, {len(self._buff_items)} items. "
