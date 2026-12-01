@@ -1,5 +1,5 @@
 {
-  "version": 9,
+  "version": 10,
   "items": [
     {
       "itemKey": 1,
@@ -58751,5 +58751,5 @@
       "maxStack": 1
     }
   ],
-  "gameVersion": "2.06.00"
+  "gameVersion": "2.06.01"
 }

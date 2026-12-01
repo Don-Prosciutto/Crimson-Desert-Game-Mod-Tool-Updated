@@ -24,10 +24,10 @@ RELEASES_URL = "https://github.com/Don-Prosciutto/Crimson-Desert-Game-Mod-Tool-U
 
 # Shown under "New in this version". Keep it to a few lines.
 WHATS_NEW = [
-    "Wyvern fire breath and fireballs work again on game 2.06.00",
-    "Weapon colour and Map Colors: save several at once, pick the colour in DMM",
-    "Stronger weapon colours",
-    "Works with game 2.06.00 (new table format, all game tables read)",
+    "Works with game 2.06.01",
+    "Lumen beam: the colour now reaches the core, beam size normal / x1.5 / x2",
+    "Edit items: copy data can replace or add up, with Undo last copy",
+    "Edit items: optional items from DMM mods, exports keep earlier edits (by SrJ)",
 ]
 
 

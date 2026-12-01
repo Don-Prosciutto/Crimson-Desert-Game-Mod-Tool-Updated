@@ -1,5 +1,5 @@
 {
-  "version": "2.6.6",
-  "url": "https://github.com/Don-Prosciutto/Crimson-Desert-Game-Mod-Tool-Updated/releases/download/v2.6.6/CrimsonGameMods.exe",
-  "notes": "Wyvern fire breath and fireballs work again on game 2.06.00. Weapon colour and Map Colors: save several colours as one mod and pick the colour in DMM. Stronger weapon colours."
+  "version": "2.6.7",
+  "url": "https://github.com/Don-Prosciutto/Crimson-Desert-Game-Mod-Tool-Updated/releases/download/v2.6.7/CrimsonGameMods.exe",
+  "notes": "For game 2.06.01. Lumen beam: colour now also in the core, beam size normal/x1.5/x2. Edit items: copy can replace or add up (with undo), optional items from DMM mods, exports keep earlier edits (thanks SrJ)."
 }
