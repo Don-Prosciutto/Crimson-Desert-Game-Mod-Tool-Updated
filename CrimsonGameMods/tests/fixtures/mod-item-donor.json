@@ -1,0 +1,745 @@
+{
+  "string_key": "Demian_Leather_Cloak",
+  "key": 1000679,
+  "is_blocked": 0,
+  "max_endurance": 65535,
+  "max_stack_count": 1,
+  "is_reward_loot_drop": 1,
+  "lost_item_recovery_type": 2,
+  "is_editable_grime": 1,
+  "is_dyeable": 1,
+  "discardable": 1,
+  "discard_single_count": 0,
+  "use_average_price": 0,
+  "is_housing_only": 0,
+  "is_destroy_when_broken": 0,
+  "discard_attach_terrain": 0,
+  "is_blocked_store_sell": 0,
+  "enable_equip_in_clone_actor": 1,
+  "is_logout_at_use_item": 0,
+  "is_preserved_on_extract": 0,
+  "is_has_item_use_data_inventory_buff": 0,
+  "is_preorder_item": 0,
+  "is_tower_shield_item": 0,
+  "is_shield_item": 0,
+  "hide_from_inventory_on_pop_item": 0,
+  "is_save_game_data_at_use_item": 0,
+  "enable_alert_system_to_ui": 1,
+  "is_wild": 0,
+  "is_editor_usable": 1,
+  "use_map_icon_alert": 0,
+  "is_extract_able_item": 1,
+  "use_immediately": 0,
+  "apply_max_stack_cap": 0,
+  "is_all_gimmick_sealable": 0,
+  "is_register_trade_market": 0,
+  "can_disassemble": 0,
+  "delete_by_gimmick_unlock": 1,
+  "use_drop_set_target": 0,
+  "item_type": 3,
+  "knowledge_obtain_type": 0,
+  "item_tier": 2,
+  "usable_alert_type": 0,
+  "item_charge_type": 2,
+  "apply_drop_stat_type": 1,
+  "look_detail_mission_info": 0,
+  "look_detail_game_advice_info_wrapper": 0,
+  "convert_item_info_by_drop_npc": 0,
+  "unpacked_item_info": 0,
+  "item_effect_info": 0,
+  "broken_item_prefix_string": 0,
+  "equip_type_info": 1241706053,
+  "material_match_info": 2379591469,
+  "map_icon_path": 3938836851,
+  "packed_item_info": 0,
+  "gimmick_info": 18020004,
+  "destroy_effec_info": 0,
+  "extract_additional_drop_set_info": 0,
+  "minimum_extract_enchant_level": 3,
+  "category_info": 423,
+  "gimmick_unlock_message_local_string_info": 2642152912,
+  "knowledge_info": 0,
+  "max_drop_result_sub_item_count": 6,
+  "equipable_hash": 0,
+  "default_sub_item": {
+    "type_id": 18,
+    "value": null
+  },
+  "discard_offset_y": 0.0,
+  "stage_info": 0,
+  "material_key": 2379591469,
+  "shared_cool_time_group_name_hash": 0,
+  "equipable_level": 0,
+  "max_charged_useable_count": {
+    "a": 1,
+    "b": 1,
+    "c": 1
+  },
+  "item_name": {
+    "category": 7,
+    "index": 4297883578794096,
+    "default": "4297883578794096"
+  },
+  "item_desc": {
+    "category": 7,
+    "index": 4297883578794097,
+    "default": "4297883578794097"
+  },
+  "item_desc2": null,
+  "item_memo": "\ub370\ubbf8\uc548_\ub9dd\ud1a0_Tier_3",
+  "filter_type": "",
+  "sound_name_on_max_charged": "",
+  "sound_socket_name_on_max_charged": "",
+  "unk_texture_path": 3938836851,
+  "emoji_texture_id": 3938836851,
+  "occupied_equip_slot_data_list": null,
+  "item_tag_list": null,
+  "item_use_info_list": null,
+  "item_icon_list": [
+    {
+      "icon_path": 1837235523,
+      "highlight_icon_path": 3938836851,
+      "check_exist_sealed_data": 0,
+      "gimmick_state_list": [],
+      "check_usable": 0
+    }
+  ],
+  "equip_passive_skill_list": [
+    {
+      "skill": 70022,
+      "level": 1
+    }
+  ],
+  "gimmick_tag_list": null,
+  "sealable_item_info_list": null,
+  "sealable_character_info_list": null,
+  "sealable_gimmick_info_list": null,
+  "sealable_gimmick_tag_list": null,
+  "sealable_tribe_info_list": null,
+  "sealable_money_info_list": null,
+  "transmutation_material_gimmick_list": null,
+  "transmutation_material_item_list": null,
+  "transmutation_material_item_group_list": null,
+  "multi_change_info_list": [
+    1004440,
+    1004441,
+    1004442,
+    1004443,
+    1004444,
+    1004445,
+    1004446,
+    1004447,
+    1004448,
+    1004449,
+    1004450,
+    1004451,
+    1004452,
+    1004453,
+    1004454,
+    1004455,
+    1004456,
+    1004457,
+    1004458
+  ],
+  "reserve_slot_target_data_list": null,
+  "drop_default_data": {
+    "drop_enchant_level": 3,
+    "socket_item_list": [],
+    "add_socket_material_item_list": [],
+    "default_sub_item": {
+      "type_id": 18,
+      "value": null
+    },
+    "socket_valid_count": 0,
+    "use_socket": 0
+  },
+  "enchant_data_list": [
+    {
+      "level": 0,
+      "enchant_stat_data": {
+        "max_stat_list": [],
+        "regen_stat_list": [],
+        "stat_list_static": [
+          {
+            "stat": 1000003,
+            "change_mb": 6000
+          }
+        ],
+        "stat_list_static_level": []
+      },
+      "buy_price_list": [
+        {
+          "key": 1,
+          "price": {
+            "price": 348,
+            "sym_no": 0,
+            "item_info_wrapper": 1
+          }
+        },
+        {
+          "key": 15,
+          "price": {
+            "price": 17,
+            "sym_no": 0,
+            "item_info_wrapper": 15
+          }
+        }
+      ],
+      "equip_buffs": [
+        {
+          "buff": 1000282,
+          "level": 3
+        },
+        {
+          "buff": 1000015,
+          "level": 1
+        }
+      ],
+      "equip_passive_buffs": [],
+      "unk_u32_112": 0
+    },
+    {
+      "level": 1,
+      "enchant_stat_data": {
+        "max_stat_list": [],
+        "regen_stat_list": [],
+        "stat_list_static": [
+          {
+            "stat": 1000003,
+            "change_mb": 7000
+          }
+        ],
+        "stat_list_static_level": []
+      },
+      "buy_price_list": [
+        {
+          "key": 1,
+          "price": {
+            "price": 372,
+            "sym_no": 0,
+            "item_info_wrapper": 1
+          }
+        },
+        {
+          "key": 15,
+          "price": {
+            "price": 18,
+            "sym_no": 0,
+            "item_info_wrapper": 15
+          }
+        }
+      ],
+      "equip_buffs": [
+        {
+          "buff": 1000282,
+          "level": 3
+        },
+        {
+          "buff": 1000015,
+          "level": 1
+        }
+      ],
+      "equip_passive_buffs": [],
+      "unk_u32_112": 0
+    },
+    {
+      "level": 2,
+      "enchant_stat_data": {
+        "max_stat_list": [],
+        "regen_stat_list": [],
+        "stat_list_static": [
+          {
+            "stat": 1000003,
+            "change_mb": 8000
+          }
+        ],
+        "stat_list_static_level": []
+      },
+      "buy_price_list": [
+        {
+          "key": 1,
+          "price": {
+            "price": 404,
+            "sym_no": 0,
+            "item_info_wrapper": 1
+          }
+        },
+        {
+          "key": 15,
+          "price": {
+            "price": 20,
+            "sym_no": 0,
+            "item_info_wrapper": 15
+          }
+        }
+      ],
+      "equip_buffs": [
+        {
+          "buff": 1000282,
+          "level": 3
+        },
+        {
+          "buff": 1000015,
+          "level": 1
+        }
+      ],
+      "equip_passive_buffs": [],
+      "unk_u32_112": 0
+    },
+    {
+      "level": 3,
+      "enchant_stat_data": {
+        "max_stat_list": [],
+        "regen_stat_list": [],
+        "stat_list_static": [
+          {
+            "stat": 1000003,
+            "change_mb": 9000
+          }
+        ],
+        "stat_list_static_level": []
+      },
+      "buy_price_list": [
+        {
+          "key": 1,
+          "price": {
+            "price": 492,
+            "sym_no": 0,
+            "item_info_wrapper": 1
+          }
+        },
+        {
+          "key": 15,
+          "price": {
+            "price": 24,
+            "sym_no": 0,
+            "item_info_wrapper": 15
+          }
+        }
+      ],
+      "equip_buffs": [
+        {
+          "buff": 1000282,
+          "level": 3
+        },
+        {
+          "buff": 1000015,
+          "level": 1
+        }
+      ],
+      "equip_passive_buffs": [],
+      "unk_u32_112": 0
+    },
+    {
+      "level": 4,
+      "enchant_stat_data": {
+        "max_stat_list": [],
+        "regen_stat_list": [],
+        "stat_list_static": [
+          {
+            "stat": 1000003,
+            "change_mb": 10000
+          }
+        ],
+        "stat_list_static_level": []
+      },
+      "buy_price_list": [
+        {
+          "key": 1,
+          "price": {
+            "price": 644,
+            "sym_no": 0,
+            "item_info_wrapper": 1
+          }
+        },
+        {
+          "key": 15,
+          "price": {
+            "price": 32,
+            "sym_no": 0,
+            "item_info_wrapper": 15
+          }
+        }
+      ],
+      "equip_buffs": [
+        {
+          "buff": 1000282,
+          "level": 3
+        },
+        {
+          "buff": 1000015,
+          "level": 1
+        }
+      ],
+      "equip_passive_buffs": [],
+      "unk_u32_112": 0
+    },
+    {
+      "level": 5,
+      "enchant_stat_data": {
+        "max_stat_list": [],
+        "regen_stat_list": [],
+        "stat_list_static": [
+          {
+            "stat": 1000003,
+            "change_mb": 11000
+          }
+        ],
+        "stat_list_static_level": []
+      },
+      "buy_price_list": [
+        {
+          "key": 1,
+          "price": {
+            "price": 3854,
+            "sym_no": 0,
+            "item_info_wrapper": 1
+          }
+        },
+        {
+          "key": 15,
+          "price": {
+            "price": 192,
+            "sym_no": 0,
+            "item_info_wrapper": 15
+          }
+        }
+      ],
+      "equip_buffs": [
+        {
+          "buff": 1000282,
+          "level": 3
+        },
+        {
+          "buff": 1000015,
+          "level": 2
+        }
+      ],
+      "equip_passive_buffs": [],
+      "unk_u32_112": 0
+    },
+    {
+      "level": 6,
+      "enchant_stat_data": {
+        "max_stat_list": [],
+        "regen_stat_list": [],
+        "stat_list_static": [
+          {
+            "stat": 1000003,
+            "change_mb": 12000
+          }
+        ],
+        "stat_list_static_level": []
+      },
+      "buy_price_list": [
+        {
+          "key": 1,
+          "price": {
+            "price": 7384,
+            "sym_no": 0,
+            "item_info_wrapper": 1
+          }
+        },
+        {
+          "key": 15,
+          "price": {
+            "price": 369,
+            "sym_no": 0,
+            "item_info_wrapper": 15
+          }
+        }
+      ],
+      "equip_buffs": [
+        {
+          "buff": 1000282,
+          "level": 3
+        },
+        {
+          "buff": 1000015,
+          "level": 2
+        }
+      ],
+      "equip_passive_buffs": [],
+      "unk_u32_112": 0
+    },
+    {
+      "level": 7,
+      "enchant_stat_data": {
+        "max_stat_list": [],
+        "regen_stat_list": [],
+        "stat_list_static": [
+          {
+            "stat": 1000003,
+            "change_mb": 13000
+          }
+        ],
+        "stat_list_static_level": []
+      },
+      "buy_price_list": [
+        {
+          "key": 1,
+          "price": {
+            "price": 11234,
+            "sym_no": 0,
+            "item_info_wrapper": 1
+          }
+        },
+        {
+          "key": 15,
+          "price": {
+            "price": 561,
+            "sym_no": 0,
+            "item_info_wrapper": 15
+          }
+        }
+      ],
+      "equip_buffs": [
+        {
+          "buff": 1000282,
+          "level": 3
+        },
+        {
+          "buff": 1000015,
+          "level": 2
+        }
+      ],
+      "equip_passive_buffs": [],
+      "unk_u32_112": 0
+    },
+    {
+      "level": 8,
+      "enchant_stat_data": {
+        "max_stat_list": [],
+        "regen_stat_list": [],
+        "stat_list_static": [
+          {
+            "stat": 1000003,
+            "change_mb": 14000
+          }
+        ],
+        "stat_list_static_level": []
+      },
+      "buy_price_list": [
+        {
+          "key": 1,
+          "price": {
+            "price": 15744,
+            "sym_no": 0,
+            "item_info_wrapper": 1
+          }
+        },
+        {
+          "key": 15,
+          "price": {
+            "price": 787,
+            "sym_no": 0,
+            "item_info_wrapper": 15
+          }
+        }
+      ],
+      "equip_buffs": [
+        {
+          "buff": 1000282,
+          "level": 3
+        },
+        {
+          "buff": 1000015,
+          "level": 2
+        }
+      ],
+      "equip_passive_buffs": [],
+      "unk_u32_112": 0
+    },
+    {
+      "level": 9,
+      "enchant_stat_data": {
+        "max_stat_list": [],
+        "regen_stat_list": [],
+        "stat_list_static": [
+          {
+            "stat": 1000003,
+            "change_mb": 15000
+          }
+        ],
+        "stat_list_static_level": []
+      },
+      "buy_price_list": [
+        {
+          "key": 1,
+          "price": {
+            "price": 21194,
+            "sym_no": 0,
+            "item_info_wrapper": 1
+          }
+        },
+        {
+          "key": 15,
+          "price": {
+            "price": 1059,
+            "sym_no": 0,
+            "item_info_wrapper": 15
+          }
+        }
+      ],
+      "equip_buffs": [
+        {
+          "buff": 1000282,
+          "level": 3
+        },
+        {
+          "buff": 1000015,
+          "level": 2
+        }
+      ],
+      "equip_passive_buffs": [],
+      "unk_u32_112": 0
+    },
+    {
+      "level": 10,
+      "enchant_stat_data": {
+        "max_stat_list": [],
+        "regen_stat_list": [],
+        "stat_list_static": [
+          {
+            "stat": 1000003,
+            "change_mb": 18000
+          }
+        ],
+        "stat_list_static_level": []
+      },
+      "buy_price_list": [
+        {
+          "key": 1,
+          "price": {
+            "price": 24045,
+            "sym_no": 0,
+            "item_info_wrapper": 1
+          }
+        },
+        {
+          "key": 15,
+          "price": {
+            "price": 1202,
+            "sym_no": 0,
+            "item_info_wrapper": 15
+          }
+        }
+      ],
+      "equip_buffs": [
+        {
+          "buff": 1000282,
+          "level": 3
+        },
+        {
+          "buff": 1000015,
+          "level": 3
+        }
+      ],
+      "equip_passive_buffs": [],
+      "unk_u32_112": 0
+    }
+  ],
+  "price_list": [
+    {
+      "key": 1,
+      "price": {
+        "price": 348,
+        "sym_no": 0,
+        "item_info_wrapper": 1
+      }
+    },
+    {
+      "key": 15,
+      "price": {
+        "price": 17,
+        "sym_no": 0,
+        "item_info_wrapper": 15
+      }
+    }
+  ],
+  "docking_child_data": null,
+  "change_character_docking_child_data_list": null,
+  "inventory_change_data": null,
+  "fixed_page_data_list": null,
+  "dynamic_page_data_list": null,
+  "inspect_data_list": null,
+  "inspect_action": null,
+  "cooltime": {
+    "a": 0,
+    "b": 0,
+    "c": 0
+  },
+  "sharpness_data": null,
+  "hackable_character_group_info_list": null,
+  "item_group_info_list": [
+    18167,
+    18287,
+    17412,
+    18221,
+    17420,
+    17971,
+    17973,
+    17503
+  ],
+  "pattern_description_data_list": null,
+  "item_bundle_data_list": null,
+  "money_type_define": null,
+  "faction_management_data": null,
+  "respawn_time_seconds": 0,
+  "repair_data_list": null,
+  "prefab_data_list": [
+    {
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "prefab_names": [
+        774672432
+      ],
+      "animation_path_list": [],
+      "equip_slot_list": [],
+      "tribe_gender_list": [
+        650024735,
+        590304724,
+        4184612308,
+        2348049478,
+        2885474193
+      ],
+      "docking_prefab_switch_name": 3938836851,
+      "use_gimmick_prefab": 0,
+      "is_craft_material": 0,
+      "prefab_data_type": 0
+    },
+    {
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "prefab_names": [
+        4116639518
+      ],
+      "animation_path_list": [],
+      "equip_slot_list": [],
+      "tribe_gender_list": [],
+      "docking_prefab_switch_name": 3938836851,
+      "use_gimmick_prefab": 0,
+      "is_craft_material": 0,
+      "prefab_data_type": 3
+    }
+  ],
+  "push_inventory_type_0_116": 2,
+  "push_inventory_type_1_116": 8,
+  "push_inventory_type_2_116": 8,
+  "push_inventory_type_3_116": 8,
+  "push_inventory_type_4_116": 255,
+  "push_inventory_type_5_116": 255,
+  "push_inventory_type_6_116": 8,
+  "push_inventory_type_7_116": 255,
+  "item_push_inventory_contents_type_113": 255,
+  "trailing_u8_113": 0,
+  "push_inventory_type_8_203": 255,
+  "push_inventory_type_9_204": 255,
+  "push_inventory_type_10_204": 255
+}

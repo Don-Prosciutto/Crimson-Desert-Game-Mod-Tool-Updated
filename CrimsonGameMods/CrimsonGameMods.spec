@@ -57,6 +57,36 @@ splash = Splash(
     always_on_top=True,
 )
 
+version_info = None
+if os.name == "nt":
+    from PyInstaller.utils.win32.versioninfo import (
+        FixedFileInfo, StringFileInfo, StringStruct, StringTable,
+        VarFileInfo, VarStruct, VSVersionInfo,
+    )
+    parts = tuple(int(part) for part in _app_ver.split("."))
+    numeric_version = (parts + (0, 0, 0, 0))[:4]
+    version_info = VSVersionInfo(
+        ffi=FixedFileInfo(
+            filevers=numeric_version, prodvers=numeric_version,
+            mask=0x3F, flags=0, OS=0x40004, fileType=1,
+            subtype=0, date=(0, 0),
+        ),
+        kids=[
+            StringFileInfo([StringTable("040904B0", [
+                StringStruct("CompanyName", "RicePaddySoftware"),
+                StringStruct("FileDescription", "Crimson Desert Game Mod Tool"),
+                StringStruct("FileVersion", _app_ver),
+                StringStruct("InternalName", "CrimsonGameMods"),
+                StringStruct("LegalCopyright", "Copyright (c) 2026 RicePaddySoftware and contributors"),
+                StringStruct("OriginalFilename", "CrimsonGameMods.exe"),
+                StringStruct("ProductName", "Crimson Desert Game Mod Tool"),
+                StringStruct("ProductVersion", _app_ver),
+                StringStruct("Comments", "Community maintenance by Don_Prosciutto. Complete ItemBuffs config and replacement exports."),
+            ])]),
+            VarFileInfo([VarStruct("Translation", [1033, 1200])]),
+        ],
+    )
+
 exe = EXE(
     pyz,
     a.scripts,
@@ -69,7 +99,7 @@ exe = EXE(
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
+    upx=False,
     upx_exclude=[],
     runtime_tmpdir=None,
     console=False,
@@ -77,6 +107,7 @@ exe = EXE(
     argv_emulation=False,
     target_arch=None,
     icon='app_icon.ico',
+    version=version_info,
     codesign_identity=None,
     entitlements_file=None,
 )

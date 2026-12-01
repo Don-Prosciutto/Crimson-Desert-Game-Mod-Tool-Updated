@@ -35,6 +35,7 @@ def _iteminfo_serialize(items):
 # a complete main table written out (legacy exports), so every such writer
 # filters them with _without_dlc().
 _DLC_ONLY_KEYS: set = set()
+_DLC_TABLE_KEYS: dict = {}
 
 
 def _without_dlc(items):
@@ -76,6 +77,8 @@ def _dlc_item_records(game_path: str, known_keys: set) -> tuple:
                 continue
             out.extend(b[off:end])
             keys.add(key)
+            table_name = hname[:-len(".staticinfoheader")] + ".pabgb"
+            _DLC_TABLE_KEYS.setdefault(table_name, set()).add(key)
         log.info("DLC items from %s: %d of %d not in the main table",
                  os.path.basename(root), len(keys), count)
     return bytes(out), keys
@@ -515,6 +518,20 @@ class ItemBuffsTab(QWidget):
                 final.extend(_van_raw[_psoff:_psoff + _psize])
             _new_entries.append((_start, len(final) - _start))
 
+        from table_index import IndexEntry
+        indexed = {key for key, _offset, _size in _order}
+        for item in self._buff_rust_items:
+            key = int(item["key"])
+            if key in indexed or key in _DLC_ONLY_KEYS:
+                continue
+            indexed.add(key)
+            start = len(final)
+            final.extend(_parsed_ser[key])
+            name = item.get("string_key", "")
+            _pidx.entries.append(IndexEntry(
+                key, start, len(final) - start, name,
+                key.to_bytes(_pidx.key_size, "little"), name.encode("utf-8")))
+            _new_entries.append((start, len(final) - start))
         self._buff_rebuilt_pabgh = _pidx.with_span_list(_new_entries)
         return final
 
@@ -1185,6 +1202,7 @@ class ItemBuffsTab(QWidget):
 
             more_menu.addSeparator()
 
+            more_menu.addAction("Show discovered mod items…", self._buff_show_mod_sources)
             act_save = more_menu.addAction("Save edits as config (not a mod)...")
             act_save.setToolTip("Saves your edits to load them into this tool again later. This is not a mod: DMM cannot load it. To make a mod, use Export as Field JSON (v3).")
             act_save.triggered.connect(self._buff_save_config)
@@ -1401,6 +1419,13 @@ class ItemBuffsTab(QWidget):
             if _w is not None:
                 _w.setText(_label)
                 _r2.addWidget(_w)
+        self._buff_mod_only = QCheckBox("Mod-added")
+        self._buff_mod_only.setToolTip("Show items added by enabled mods. Load from Game refreshes discovery.")
+        self._buff_mod_only.toggled.connect(
+            lambda checked: self._buff_search_items()
+            if self._buff_data is not None and (checked or self._buff_search.text().strip())
+            else self._buff_items_table.setRowCount(0))
+        _r2.addWidget(self._buff_mod_only)
         _iv.addLayout(_r2)
         items_frame = build_items_frame()
         self._buff_items_table.verticalHeader().setVisible(False)
@@ -3582,6 +3607,7 @@ class ItemBuffsTab(QWidget):
         # state (paz_path / offset / original_size / _original_data) that
         # other code paths (apply-to-game fallback, byte diffing) rely on.
         vanilla_raw = self._buff_patcher.extract_iteminfo()
+        self._buff_vanilla_main = bytes(vanilla_raw)
 
         game_path = self._buff_patcher.game_path
         buff_dir = f"{self._buff_overlay_spin.value():04d}"
@@ -3697,6 +3723,94 @@ class ItemBuffsTab(QWidget):
         finally:
             self._buff_force_vanilla = False
 
+    def _buff_discover_mod_items(self, raw: bytes, source: str) -> tuple[bytes, str]:
+        from mod_items import locate_dmm, load_items, rebase_overlay
+        self._buff_mod_discovery = None
+        self._buff_mod_added = set()
+        self._buff_mod_names = {}
+        self._buff_mod_item_sources = {}
+        self._buff_copy_dependencies = set()
+        self._buff_config_intents = []
+        self._buff_export_documents = {}
+        self._buff_discovery_summary = "Vanilla extraction; DMM discovery was not requested."
+        if getattr(self, "_buff_force_vanilla", False):
+            return raw, source
+        game = self._buff_patcher.game_path
+        dmm_dir = locate_dmm(self._config, game)
+        if not dmm_dir:
+            self._buff_discovery_summary = (
+                "No DMM configuration found. Set the DMM folder through "
+                "File > Check DMM Mods for Conflicts, then Load from Game again.")
+            return raw, source
+        try:
+            import dmm_parser
+            baseline = raw
+            overlay = None
+            if not source.startswith("vanilla"):
+                overlay = raw
+                baseline = self._buff_vanilla_main + getattr(self, "_buff_vanilla_dlc", b"")
+            languages = {"en": "eng", "fr": "fre", "de": "ger", "ja": "jpn",
+                         "ko": "kor", "ru": "rus", "zh": "zho-cn", "ar": "ara",
+                         "es": "spa-es", "pt": "por-br", "it": "ita", "pl": "pol", "tr": "tur"}
+            language = self._config.get("default_lang", "en")
+            def progress(name):
+                self._buff_status_label.setText(f"Reading enabled DMM items: {name}")
+                from PySide6.QtCore import QEventLoop
+                QApplication.processEvents(QEventLoop.ExcludeUserInputEvents)
+            result = load_items(
+                bytes(baseline), dmm_dir, language=languages.get(language, language),
+                dlc_keys=getattr(self, "_buff_dlc_keys", set()), dlc_tables=_DLC_TABLE_KEYS, progress=progress)
+            if overlay is not None:
+                rebase_overlay(result, bytes(baseline), bytes(overlay))
+            self._buff_mod_discovery = result
+            self._buff_export_documents = result.export_documents
+            self._buff_mod_added = result.added_keys
+            discovered_dlc = set().union(*(result.dlc_tables.values()))
+            self._buff_dlc_keys.update(discovered_dlc)
+            _DLC_ONLY_KEYS.update(discovered_dlc)
+            self._buff_mod_names = result.names
+            self._buff_mod_item_sources = result.sources
+            lines = [f"DMM: {dmm_dir}",
+                     f"{len(result.added_keys)} added item(s); {len(result.packages)} item package(s) read."]
+            external = [name for name in result.packages if name not in result.export_documents]
+            lines += ["", "Enabled source item packages in load order:", *external]
+            if result.export_documents:
+                lines += ["", "Previous CGM outputs (retained as your edits):", *result.export_documents]
+            if overlay is not None:
+                lines += ["", "Existing CGM overlay edits were preserved over the DMM preview."]
+            if result.notes:
+                lines += ["", "Preview issues:", *result.notes]
+            self._buff_discovery_summary = "\n".join(lines)
+            if result.packages or result.added_keys:
+                source += f" + DMM ({len(result.added_keys)} added items)"
+            return result.body, source
+        except Exception as exc:
+            self._buff_discovery_summary = f"DMM item discovery failed: {exc}\nLoaded the extracted table unchanged."
+            log.exception("DMM item discovery")
+            return raw, source
+
+    def _buff_mod_source_tip(self, key: int) -> str:
+        source = getattr(self, "_buff_mod_item_sources", {}).get(key)
+        if source is None:
+            return ""
+        owned = getattr(getattr(self, "_buff_mod_discovery", None), "export_documents", {})
+        lines = []
+        if source.creator:
+            label = "Added by your CGM output" if source.creator in owned else "Added by mod"
+            lines.append(f"{label}: {source.creator}")
+        external = [name for name in source.mods if name not in owned]
+        edits = [name for name in source.mods if name in owned]
+        if external:
+            lines.append("Item definitions from: " + " -> ".join(external))
+        if edits:
+            lines.append("Your previous CGM edits: " + ", ".join(edits))
+        return "\n" + "\n".join(lines) if lines else ""
+
+    def _buff_show_mod_sources(self) -> None:
+        QMessageBox.information(
+            self, "Discovered Mod Items",
+            getattr(self, "_buff_discovery_summary", "Load from Game to discover enabled DMM items."))
+
     def _buff_extract_rust(self) -> None:
         if not self._buff_ensure_patcher():
             return
@@ -3739,23 +3853,29 @@ class ItemBuffsTab(QWidget):
             # DLC items (dlc/<name>/) go behind the main table, so search,
             # editing and the Field JSON export see them like any other item.
             _DLC_ONLY_KEYS.clear()
+            _DLC_TABLE_KEYS.clear()
             self._buff_dlc_keys = set()
+            self._buff_vanilla_dlc = b""
             try:
                 import dmm_parser as _dmp_keys
-                _known = {int(it['key']) for it in _dmp_keys.parse_iteminfo_from_bytes(bytes(raw))}
-                _dlc_raw, _dlc_keys = _dlc_item_records(self._buff_patcher.game_path, _known)
+                _known = {int(it["key"]) for it in _dmp_keys.parse_iteminfo_from_bytes(bytes(raw))}
+                _main_known = {int(it["key"]) for it in _dmp_keys.parse_iteminfo_from_bytes(self._buff_vanilla_main)}
+                _dlc_raw, _dlc_keys = _dlc_item_records(self._buff_patcher.game_path, _main_known)
                 if _dlc_raw:
-                    _probe = _dmp_keys.parse_iteminfo_from_bytes(bytes(raw) + _dlc_raw)
-                    if len(_probe) == len(_known) + len(_dlc_keys):
-                        raw = bytes(raw) + _dlc_raw
-                        _DLC_ONLY_KEYS.update(_dlc_keys)
-                        self._buff_dlc_keys = set(_dlc_keys)
-                        _buff_source = f"{_buff_source} + DLC ({len(_dlc_keys)} items)"
-                    else:
-                        log.warning("DLC items left out: combined table read back %d of %d records",
-                                    len(_probe), len(_known) + len(_dlc_keys))
+                    _dlc_items = list(_dmp_keys.parse_iteminfo_from_bytes(_dlc_raw))
+                    if len(_dlc_items) != len(_dlc_keys):
+                        raise ValueError("DLC record count does not match its index")
+                    _missing_dlc = [it for it in _dlc_items if int(it["key"]) not in _known]
+                    if _missing_dlc:
+                        raw = bytes(raw) + bytes(_dmp_keys.serialize_iteminfo(_missing_dlc))
+                        _buff_source += f" + DLC ({len(_missing_dlc)} items)"
+                    self._buff_vanilla_dlc = bytes(_dlc_raw)
+                    _DLC_ONLY_KEYS.update(_dlc_keys)
+                    self._buff_dlc_keys = set(_dlc_keys)
             except Exception as _dlc_err:
                 log.warning("DLC items not loaded: %s", _dlc_err)
+            raw, _buff_source = self._buff_discover_mod_items(bytes(raw), _buff_source)
+            self._buff_effective_raw = bytes(raw)
             self._buff_data = bytearray(raw)
             self._buff_modified = False
 
@@ -3883,7 +4003,12 @@ class ItemBuffsTab(QWidget):
                 f"{len(self._buff_data):,} bytes, {len(self._buff_items)} items. "
                 f"Rust parse: {t1-t0:.2f}s, offset map: {t3-t2:.2f}s. "
                 f"Search to find items."
+                + (f" DMM: {len(self._buff_mod_added)} added."
+                   if getattr(self, "_buff_mod_discovery", None) else "")
+                + (" Preview issues: see More > Show discovered mod items."
+                   if getattr(getattr(self, "_buff_mod_discovery", None), "notes", []) else "")
             )
+            self._buff_status_label.setToolTip(self._buff_discovery_summary)
         except Exception as e:
             import traceback; traceback.print_exc()
             self._buff_status_label.setText(f"Rust extraction failed: {e}")
@@ -4002,7 +4127,15 @@ class ItemBuffsTab(QWidget):
                 diff_items += 1
 
         # Load vanilla as baseline, mod as current state — same shape as Extract.
-        self._buff_data = bytearray(vanilla_raw)
+        self._buff_data = bytearray(mod_raw)
+        self._buff_effective_raw = bytes(vanilla_raw)
+        self._buff_mod_added = {int(it["key"]) for it in mod_items} - set(vanilla_by_key)
+        self._buff_mod_names = {}
+        self._buff_mod_item_sources = {}
+        self._buff_mod_discovery = None
+        self._buff_copy_dependencies = set()
+        self._buff_config_intents = []
+        self._buff_export_documents = {}
         self._buff_rust_items = mod_items
         self._eb_update_socket_match_count()
         import zlib
@@ -4103,7 +4236,11 @@ class ItemBuffsTab(QWidget):
 
         matching_keys = save_keys & iteminfo_keys
 
-        results = [it for it in self._buff_items if it.item_key in matching_keys and it.name[0:1].isalpha() and it.item_key != 1]
+        added = getattr(self, "_buff_mod_added", set())
+        mods_only = bool(getattr(self, "_buff_mod_only", None) and self._buff_mod_only.isChecked())
+        results = [it for it in self._buff_items if it.item_key in matching_keys
+                   and (it.name[0:1].isalpha() or it.item_key in added) and it.item_key != 1
+                   and (not mods_only or it.item_key in added)]
 
         if not results:
             if silent:
@@ -4128,7 +4265,7 @@ class ItemBuffsTab(QWidget):
             if item.item_key in _DLC_ONLY_KEYS:
                 display_name = f"{display_name}  [DLC]"
             name_cell = QTableWidgetItem(display_name)
-            name_cell.setToolTip(f"Internal: {item.name}\nKey: {item.item_key}")
+            name_cell.setToolTip(f"Internal: {item.name}\nKey: {item.item_key}" + self._buff_mod_source_tip(item.item_key))
             name_cell.setData(Qt.UserRole, item)
             table.setItem(row, 1, name_cell)
 
@@ -4172,8 +4309,8 @@ class ItemBuffsTab(QWidget):
         from collections import Counter as _Counter
 
         def _shown_name(it) -> str:
-            n = self._name_db.get_name(it.item_key)
-            return it.name if n.startswith("Unknown") else n
+            n = getattr(self, "_buff_mod_names", {}).get(it.item_key) or self._name_db.get_name(it.item_key)
+            return (it.name or f"Item {it.item_key}") if n.startswith("Unknown") else n
 
         counts = _Counter(_shown_name(it) for it in results)
         groups: dict = {}
@@ -4199,13 +4336,15 @@ class ItemBuffsTab(QWidget):
                 n = len(ddd.get('add_socket_material_item_list') or []) if ddd.get('use_socket') else 0
                 sock = f"{n} socket{'s' if n != 1 else ''}" if n else "no sockets"
                 name = f"{name} ({sock} \u00b7 {variant[it.item_key]})"
+            if it.item_key in getattr(self, "_buff_mod_added", set()):
+                name += "  [Mod]"
             labels[it.item_key] = name
         return labels, variant
 
     @perf_log.timed
     def _buff_search_items(self) -> None:
         if self._buff_data is None:
-            self._buff_extract_iteminfo(use_structural=False)
+            self._buff_extract_rust()
             if self._buff_data is None:
                 return
 
@@ -4217,7 +4356,8 @@ class ItemBuffsTab(QWidget):
         if cat_combo is not None:
             category_filter = cat_combo.currentData()
 
-        if not query and category_filter is None:
+        mods_only = bool(getattr(self, "_buff_mod_only", None) and self._buff_mod_only.isChecked())
+        if not query and category_filter is None and not mods_only:
             QMessageBox.information(
                 self, "No Search Term",
                 "Enter an item name or pick a category to filter by.",
@@ -4227,13 +4367,18 @@ class ItemBuffsTab(QWidget):
         q = query.lower()
         results = []
         for item in self._buff_items:
-            if not item.name[0:1].isalpha():
+            is_added = item.item_key in getattr(self, "_buff_mod_added", set())
+            if mods_only and not is_added:
+                continue
+            if not item.name[0:1].isalpha() and not is_added:
                 continue
             # Name match (or skip the name check entirely if only filtering by category)
             name_ok = True
             if q:
                 name_ok = (q in item.name.lower()
-                           or q in self._name_db.get_name(item.item_key).lower())
+                           or q in self._name_db.get_name(item.item_key).lower()
+                           or q in getattr(self, "_buff_mod_names", {}).get(item.item_key, "").lower()
+                           or q == str(item.item_key))
             if not name_ok:
                 continue
             # Category match (cheap dict lookup via index, or via rust_lookup fallback)
@@ -4260,7 +4405,7 @@ class ItemBuffsTab(QWidget):
             if item.item_key in _DLC_ONLY_KEYS:
                 display_name = f"{display_name}  [DLC]"
             name_cell = QTableWidgetItem(display_name)
-            tip = f"Internal: {item.name}\nKey: {item.item_key}"
+            tip = f"Internal: {item.name}\nKey: {item.item_key}" + self._buff_mod_source_tip(item.item_key)
             rust_info = self._buff_rust_lookup.get(item.item_key)
             if rust_info is not None:
                 edl = rust_info.get('enchant_data_list', [])
@@ -9976,6 +10121,14 @@ class ItemBuffsTab(QWidget):
             diffs = self._field_diff(skey, ikey, vanilla, item)
             intents.extend(diffs)
 
+        from itembuff_edits import refresh_sets, merge_intents
+        explicit = refresh_sets(getattr(self, "_buff_config_intents", []), self._buff_rust_items)
+        explicit = [i for i in explicit
+                    if i["field"].split(".", 1)[0].split("[", 1)[0] not in self._EXPORT_FIELD_BLACKLIST
+                    and not (i["entry"] in self._CHARACTER_WEAPON_KEYS
+                             and i["field"] in ("item_charge_type", "max_charged_useable_count", "respawn_time_seconds"))]
+        intents = merge_intents(explicit, intents)
+
         equip_intents = self._diff_staged_equipslotinfo()
         charinfo_intents = self._diff_staged_characterinfo()
         buffinfo_intents = self._diff_staged_buffinfo()
@@ -9994,7 +10147,8 @@ class ItemBuffsTab(QWidget):
 
         total = len(intents) + len(equip_intents) + len(charinfo_intents) + len(buffinfo_intents)
 
-        if total == 0:
+        stored_exports = getattr(self, "_buff_export_documents", {})
+        if total == 0 and not stored_exports:
             QMessageBox.information(self, "Export Field JSON v3",
                 "No field-level changes detected. Nothing to export.")
             return
@@ -10019,6 +10173,18 @@ class ItemBuffsTab(QWidget):
             'description': f'{total} field-level intent(s)',
             'note': 'Format 3 — uses field names, survives game updates',
         }
+        dependencies = set(getattr(self, "_buff_copy_dependencies", set()))
+        for intent in intents:
+            source = getattr(self, "_buff_mod_item_sources", {}).get(int(intent.get("key") or 0))
+            if source:
+                dependencies.update(source.mods)
+        if dependencies:
+            order = getattr(getattr(self, "_buff_mod_discovery", None), "packages", [])
+            packages = [name for name in order if name in dependencies]
+            packages += sorted(dependencies - set(packages))
+            modinfo["cgm_source_mods"] = packages
+            modinfo["description"] += (
+                ". Keep the source mods enabled and load this edit after: " + ", ".join(packages))
         # Edits to items only the DLC has: DMM skips such a mod with a clear
         # message for players without the DLC instead of failing.
         # Only a mod that edits nothing but DLC items is marked as needing the
@@ -10048,7 +10214,13 @@ class ItemBuffsTab(QWidget):
                      len(_dlc_buff_refs), len(_dlc_skill_refs))
         targets = []
         if intents:
-            targets.append({'file': 'iteminfo.pabgb', 'intents': intents})
+            item_targets = {}
+            for intent in intents:
+                source = getattr(self, "_buff_mod_item_sources", {}).get(int(intent.get("key") or 0))
+                filename = source.table if source else "iteminfo.pabgb"
+                item_targets.setdefault(filename, []).append(intent)
+            targets.extend({"file": filename, "intents": changes}
+                           for filename, changes in item_targets.items())
         if equip_intents:
             targets.append({'file': 'equipslotinfo.pabgb', 'intents': equip_intents})
         if charinfo_intents:
@@ -10059,8 +10231,42 @@ class ItemBuffsTab(QWidget):
         doc = {'modinfo': modinfo, 'format': 3, 'format_minor': 1, 'targets': targets}
 
         try:
+            from itembuff_edits import compose_export, is_cgm_export, reapply_exports
+            from updater import APP_VERSION
+            filename = os.path.basename(path)
+            candidates = [(name, doc) for name, doc in stored_exports.items()
+                          if name.replace("\\", "/").rsplit("/", 1)[-1].lower() == filename.lower()]
+            if len(candidates) > 1:
+                raise ValueError("More than one loaded CGM output has this filename. Use a unique output filename.")
+            previous = candidates[0][1] if candidates else None
+            if os.path.isfile(path):
+                with open(path, encoding="utf-8-sig") as existing:
+                    existing_doc = json.load(existing)
+                if is_cgm_export(existing_doc):
+                    previous = existing_doc
+            doc = compose_export(previous, doc, filename, self._buff_rust_items)
+            doc["modinfo"]["cgm_generator_version"] = APP_VERSION
+            total = sum(len(target.get("intents", [])) for target in doc["targets"])
+            if not total:
+                QMessageBox.information(self, "Export Field JSON v3", "No item edits to export.")
+                return
+            intents = [intent for target in doc["targets"]
+                       if target.get("file", "").startswith(("iteminfo", "item_info"))
+                       for intent in target.get("intents", [])]
+            modinfo = doc["modinfo"]
+            preview = reapply_exports(self._buff_rust_items, [doc])
+        except Exception as exc:
+            QMessageBox.critical(self, "Export Failed", str(exc))
+            return
+
+        try:
             with open(path, 'w', encoding='utf-8') as f:
                 json.dump(doc, f, indent=2, ensure_ascii=False, default=str)
+            import copy as _copy
+            cache_key = candidates[0][0] if candidates else filename
+            self._buff_export_documents[cache_key] = _copy.deepcopy(doc)
+            self._buff_set_serialized_items(preview.items)
+            self._buff_refresh_stats()
             target_summary = (f"{len(intents)} iteminfo"
                 + (f", {len(equip_intents)} equipslotinfo" if equip_intents else "")
                 + (f", {len(charinfo_intents)} characterinfo" if charinfo_intents else ""))
@@ -10397,140 +10603,66 @@ class ItemBuffsTab(QWidget):
                 f"Make sure the game path is set correctly.")
 
 
+    def _buff_set_serialized_items(self, items: list) -> None:
+        """Keep record offsets and the selected row paired with the Rust items."""
+        raw = bytes(_iteminfo_serialize(items))
+        parsed = list(_iteminfo_parse(raw))
+        records = self._buff_patcher.find_items(raw)
+        by_key = {record.item_key: record for record in records}
+        selected = getattr(getattr(self, "_buff_current_item", None), "item_key", None)
+        self._buff_data = bytearray(raw)
+        self._buff_rust_items = parsed
+        self._buff_rust_lookup = {int(item["key"]): item for item in parsed}
+        self._buff_items = records
+        self._buff_current_item = by_key.get(selected)
+        for row in range(self._buff_items_table.rowCount()):
+            cell = self._buff_items_table.item(row, 1)
+            if cell is not None:
+                old = cell.data(Qt.UserRole)
+                if old is not None and old.item_key in by_key:
+                    cell.setData(Qt.UserRole, by_key[old.item_key])
+        self._rebuild_index()
+
     def _buff_save_config(self) -> None:
-        if not hasattr(self, '_buff_rust_items') or self._buff_rust_items is None:
-            QMessageBox.warning(self, "Save Config",
-                "Extract with Rust parser first (click 'Extract (Rust)').")
+        if not getattr(self, "_buff_rust_items", None):
+            QMessageBox.warning(self, "Save Config", "Load item definitions first.")
             return
-
-        if not self._buff_modified:
-            apply_stacks = hasattr(self, '_stack_check') and self._stack_check.isChecked()
-            if not apply_stacks:
-                QMessageBox.information(self, "Save Config",
-                    "No modifications to save.")
-                return
-
-        try:
-            import crimson_rs
-            vanilla_lookup = self._buff_parse_to_lookup(
-                self._buff_patcher._original_data)
-        except Exception as e:
-            QMessageBox.critical(self, "Save Config",
-                f"Failed to parse vanilla data for diff:\n{e}")
-            return
-
-        items_config = {}
+        from itembuff_edits import config_items, refresh_sets, merge_intents
+        baseline = {int(it["key"]): it for it in (self._restore_original_items() or [])}
+        intents = []
+        for doc in getattr(self, "_buff_export_documents", {}).values():
+            for target in doc.get("targets", []):
+                if os.path.basename(target.get("file", "")).startswith(("iteminfo", "item_info")):
+                    intents.extend(refresh_sets(target.get("intents", []), self._buff_rust_items))
+        intents = merge_intents(intents, refresh_sets(
+            getattr(self, "_buff_config_intents", []), self._buff_rust_items))
+        diffs = []
         for item in self._buff_rust_items:
-            key = item['key']
-            vanilla = vanilla_lookup.get(key)
-            if not vanilla:
-                continue
-
-            item_changes = {}
-
-            if item.get('equip_passive_skill_list') != vanilla.get('equip_passive_skill_list'):
-                item_changes['equip_passive_skill_list'] = (item.get('equip_passive_skill_list') if item.get('equip_passive_skill_list') is not None else [])
-
-            for gf in ('gimmick_info', 'cooltime', 'item_charge_type',
-                        'max_charged_useable_count', 'docking_child_data',
-                        'respawn_time_seconds', 'drop_default_data'):
-                if item.get(gf) != vanilla.get(gf):
-                    item_changes[gf] = item.get(gf)
-
-            if _safe_iv(item.get('max_stack_count', 0)) != _safe_iv(vanilla.get('max_stack_count', 0)):
-                item_changes['max_stack_count'] = item['max_stack_count']
-
-            v_edl = vanilla.get('enchant_data_list', [])
-            m_edl = item.get('enchant_data_list', [])
-            if v_edl and m_edl and len(v_edl) == len(m_edl):
-                enchant_changes = {}
-                for i, (v_ed, m_ed) in enumerate(zip(v_edl, m_edl)):
-                    level_changes = {}
-
-                    if m_ed.get('equip_buffs') != v_ed.get('equip_buffs'):
-                        level_changes['equip_buffs'] = m_ed.get('equip_buffs', [])
-
-                    v_sd = v_ed.get('enchant_stat_data', {})
-                    m_sd = m_ed.get('enchant_stat_data', {})
-                    for stat_field in ['stat_list_static', 'stat_list_static_level',
-                                       'regen_stat_list', 'max_stat_list']:
-                        if m_sd.get(stat_field) != v_sd.get(stat_field):
-                            level_changes.setdefault('enchant_stat_data', {})[stat_field] = \
-                                m_sd.get(stat_field, [])
-
-                    if level_changes:
-                        enchant_changes[str(i)] = level_changes
-
-                if enchant_changes:
-                    item_changes['enchant_levels'] = enchant_changes
-
-            if item_changes:
-                item_changes['string_key'] = item.get('string_key', '')
-                items_config[str(key)] = item_changes
-
-        if not items_config:
-            QMessageBox.information(self, "Save Config",
-                "No differences found between current edits and vanilla.")
+            diffs.extend(self._field_diff(
+                item.get("string_key", ""), int(item["key"]),
+                baseline.get(int(item["key"]), {}), item))
+        items = config_items(self._buff_rust_items, merge_intents(intents, diffs))
+        if not items:
+            QMessageBox.information(self, "Save Config", "No item edits to save.")
             return
-
-        config = {
-            "format": "crimson_itembuffs_config",
-            "version": 1,
-            "name": "",
-            "description": f"{len(items_config)} item(s) modified",
-            "items": items_config,
-        }
-
         from PySide6.QtWidgets import QInputDialog
-        name, ok = QInputDialog.getText(self, "Save Config",
-                                        "Config name:", text="My ItemBuffs Config")
+        name, ok = QInputDialog.getText(
+            self, "Save Config", "Config name:", text="My ItemBuffs Config")
         if not ok or not name.strip():
             return
-        config["name"] = name.strip()
-
         path, _ = QFileDialog.getSaveFileName(
-            self, "Save Config", f"{name.strip()}.itembuffs-config.json",
-            "Config Files (*.json)")
+            self, "Save Config", f"{name.strip()}.itembuffs-config.json", "Config Files (*.json)")
         if not path:
             return
-
-        with open(path, 'w', encoding='utf-8') as f:
-            json.dump(config, f, indent=2)
-
-        summary_parts = []
-        for key, changes in items_config.items():
-            skey = changes.get('string_key', key)
-            parts = []
-            if 'equip_passive_skill_list' in changes:
-                parts.append(f"{len(changes['equip_passive_skill_list'])} passives")
-            if 'enchant_levels' in changes:
-                n_buffs = 0
-                n_stats = 0
-                for lv_changes in changes['enchant_levels'].values():
-                    n_buffs += len(lv_changes.get('equip_buffs', []))
-                    for sd in lv_changes.get('enchant_stat_data', {}).values():
-                        n_stats += len(sd)
-                if n_buffs:
-                    parts.append(f"{n_buffs} buffs")
-                if n_stats:
-                    parts.append(f"{n_stats} stats")
-            if 'max_stack_count' in changes:
-                parts.append(f"stack={changes['max_stack_count']}")
-            summary_parts.append(f"  {skey}: {', '.join(parts)}")
-
+        config = {"format": "crimson_itembuffs_config", "version": 2,
+                  "name": name.strip(), "description": f"{len(items)} item(s) edited", "items": items}
+        with open(path, "w", encoding="utf-8") as file:
+            json.dump(config, file, indent=2, ensure_ascii=False)
         self._buff_status_label.setText(f"Config saved: {os.path.basename(path)}")
-        if len(summary_parts) > 6:
-            shown = "\n".join(summary_parts[:6])
-            shown += f"\n  ... and {len(summary_parts) - 6} more items"
-        else:
-            shown = "\n".join(summary_parts)
-        QMessageBox.information(self, "Config Saved",
-            f"Saved to:\n{path}\n\n"
-            f"Changes ({len(summary_parts)} items):\n{shown}\n\n"
-            f"Share this file or load it later to tweak and re-export.\n\n"
-            f"This is NOT a mod - DMM cannot load it. To make a mod, use "
-            f"Export \u203a Export as Field JSON (v3).")
-
+        QMessageBox.information(
+            self, "Config Saved", f"Saved {len(items)} item(s) to:\n{path}\n\n"
+            "This config retains explicit edits, custom items and added enchant levels.\n"
+            "Export as Field JSON (v3) to create the mod for DMM.")
 
     def _buff_load_config(self) -> None:
         if not hasattr(self, '_buff_rust_items') or self._buff_rust_items is None:
@@ -10568,7 +10700,7 @@ class ItemBuffsTab(QWidget):
             f"Loading config: {config.get('name', 'unnamed')}\n"
             f"Contains {len(items_config)} item edit(s).\n\n"
             f"This will RESET current edits and apply the config\n"
-            f"on top of fresh vanilla data.\n\n"
+            f"on top of the loaded item definitions, including discovered mods.\n\n"
             f"Continue?",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes,
         )
@@ -10579,88 +10711,33 @@ class ItemBuffsTab(QWidget):
         _prev_rust_items = _vcopy(getattr(self, '_buff_rust_items', None))
         _prev_buff_data = bytes(getattr(self, '_buff_data', b'') or b'')
 
+        _prev_config_intents = copy.deepcopy(getattr(self, "_buff_config_intents", []))
         try:
-            import crimson_rs
-            vanilla_data = bytes(self._buff_patcher._original_data)
-            fresh = None
-            # Try dmm_parser first (works on Python 3.14), then crimson_rs
-            try:
-                import dmm_parser as _dmp
-                fresh = _dmp.parse_iteminfo_from_bytes(vanilla_data)
-                self._buff_unparsed_raw = []
-            except Exception:
-                pass
-            if not fresh:
-                try:
-                    fresh = _iteminfo_parse(vanilla_data)
-                    self._buff_unparsed_raw = []
-                except Exception:
-                    fresh = list(self._buff_parse_to_lookup(vanilla_data).values())
-            self._buff_rust_items = fresh
-            self._buff_rust_lookup = {int(it['key']): it for it in fresh}
+            from itembuff_edits import apply_config, reapply_exports
+            fresh = self._restore_original_items()
+            if fresh is None:
+                raw = getattr(self, "_buff_effective_raw", None) or self._buff_patcher._original_data
+                fresh = list(_iteminfo_parse(bytes(raw)))
+            previous = reapply_exports(fresh, getattr(self, "_buff_export_documents", {}).values())
+            fresh = previous.items
+            config_items = copy.deepcopy(items_config)
+            for changes in config_items.values():
+                if isinstance(changes.get("docking_child_data"), dict):
+                    _patch_docking_fields(changes["docking_child_data"])
+            loaded = apply_config(fresh, config_items)
+            self._buff_rust_items = loaded.items
+            self._buff_rust_lookup = {int(it["key"]): it for it in loaded.items}
+            self._buff_config_intents = loaded.intents
+            self._buff_unparsed_raw = []
             self._rebuild_index()
-        except Exception as e:
-            QMessageBox.critical(self, "Load Config",
-                f"Failed to re-parse vanilla data:\n{e}")
+            applied = len({int(it["key"]) for it in loaded.intents})
+            skipped = previous.skipped + loaded.skipped
+        except Exception as exc:
+            self._buff_rust_items = _prev_rust_items
+            self._buff_rust_lookup = {int(it["key"]): it for it in (_prev_rust_items or [])}
+            self._buff_config_intents = _prev_config_intents
+            QMessageBox.critical(self, "Load Config", f"Config was not applied:\n{exc}")
             return
-
-        def _set_field(info, field, val):
-            """Set a field value, preserving dmm_parser {'a','b','c'} dict format."""
-            existing = info.get(field)
-            if isinstance(existing, dict) and isinstance(val, (int, float)):
-                info[field] = {k: type(v)(val) for k, v in existing.items()}
-            else:
-                info[field] = val
-
-        applied = 0
-        skipped = []
-        for key_str, changes in items_config.items():
-            key = int(key_str)
-            rust_info = self._buff_rust_lookup.get(key)
-            if rust_info is None:
-                skipped.append(changes.get('string_key', key_str))
-                continue
-
-            if 'equip_passive_skill_list' in changes:
-                rust_info['equip_passive_skill_list'] = changes['equip_passive_skill_list']
-
-            for gf in ('gimmick_info', 'cooltime', 'item_charge_type',
-                        'max_charged_useable_count', 'docking_child_data',
-                        'respawn_time_seconds', 'drop_default_data'):
-                if gf in changes:
-                    val = changes[gf]
-                    if gf == 'docking_child_data' and isinstance(val, dict):
-                        _patch_docking_fields(val)
-                    _set_field(rust_info, gf, val)
-
-            if 'cooltime' in changes:
-                _v = changes['cooltime']
-                rust_info['cooltime'] = {'a': _v, 'b': _v, 'c': _v} if not isinstance(_v, dict) else _v
-            if 'max_charged_useable_count' in changes:
-                _v = changes['max_charged_useable_count']
-                rust_info['max_charged_useable_count'] = {'a': _v, 'b': _v, 'c': _v} if not isinstance(_v, dict) else _v
-
-            if 'max_stack_count' in changes:
-                _set_field(rust_info, 'max_stack_count', changes['max_stack_count'])
-
-            if 'enchant_levels' in changes:
-                edl = rust_info.get('enchant_data_list', [])
-                for lvl_str, lv_changes in changes['enchant_levels'].items():
-                    lvl_idx = int(lvl_str)
-                    if lvl_idx >= len(edl):
-                        continue
-
-                    ed = edl[lvl_idx]
-
-                    if 'equip_buffs' in lv_changes:
-                        ed['equip_buffs'] = lv_changes['equip_buffs']
-
-                    if 'enchant_stat_data' in lv_changes:
-                        sd = ed.setdefault('enchant_stat_data', {})
-                        for stat_field, stat_list in lv_changes['enchant_stat_data'].items():
-                            sd[stat_field] = stat_list
-
-            applied += 1
 
         self._fix_elemental_equip_types(rust_items=self._buff_rust_items)
         if not self._confirm_weapon_buff_risk("Load ItemBuffs Config"):
@@ -10673,27 +10750,22 @@ class ItemBuffsTab(QWidget):
                 self._rebuild_index()
             if _prev_buff_data:
                 self._buff_data = bytearray(_prev_buff_data)
+            self._buff_config_intents = _prev_config_intents
             self._buff_status_label.setText(
                 "Config load cancelled: weapon-passive buff on non-weapon equipment.")
             return
 
         try:
-            import crimson_rs
-            try:
-                new_data = _iteminfo_serialize(self._buff_rust_items)
-            except Exception:
-                new_data = bytes(self._rebuild_full_iteminfo())
-            self._buff_data = bytearray(new_data)
-            try:
-                self._buff_rust_items = _iteminfo_parse(new_data)
-                self._buff_rust_lookup = {int(it['key']): it for it in self._buff_rust_items}
-            except Exception:
-                pass  # keep in-memory items which already have config applied
-            self._rebuild_index()
-            self._buff_items = self._buff_patcher.find_items(bytes(self._buff_data))
-            log.info("Load Config: synced byte buffer (%d bytes)", len(new_data))
-        except Exception as e:
-            log.warning("Load Config: byte buffer sync failed: %s", e)
+            self._buff_set_serialized_items(self._buff_rust_items)
+        except Exception as exc:
+            self._buff_rust_items = _prev_rust_items
+            self._buff_rust_lookup = {int(it["key"]): it for it in (_prev_rust_items or [])}
+            self._buff_config_intents = _prev_config_intents
+            if _prev_buff_data:
+                self._buff_data = bytearray(_prev_buff_data)
+                self._buff_items = self._buff_patcher.find_items(_prev_buff_data)
+            QMessageBox.critical(self, "Load Config", f"Config was not applied:\n{exc}")
+            return
 
         self._buff_modified = True
         self._detect_qol_flags_from_items()
@@ -11526,7 +11598,7 @@ class ItemBuffsTab(QWidget):
         reply = QMessageBox.question(
             self, "Reset All Changes",
             "Discard all in-memory modifications?\n\n"
-            "This returns everything to the extracted vanilla state.\n"
+            "This returns everything to the loaded item definitions, including discovered mods.\n"
             "No files on disk are modified.",
             QMessageBox.Yes | QMessageBox.No,
             QMessageBox.No,
@@ -11539,7 +11611,7 @@ class ItemBuffsTab(QWidget):
             if restored:
                 self._buff_rust_items = restored
                 self._buff_rust_lookup = {int(it['key']): it for it in self._buff_rust_items}
-                original = self._buff_patcher._original_data
+                original = getattr(self, "_buff_effective_raw", None) or self._buff_patcher._original_data
                 if original:
                     self._buff_data = bytearray(original)
                     self._buff_items = self._buff_patcher.find_items(bytes(original))
@@ -11559,6 +11631,9 @@ class ItemBuffsTab(QWidget):
                 except Exception:
                     pass
 
+            self._buff_config_intents = []
+            self._buff_copy_dependencies = set()
+            self._buff_mod_added = getattr(self, "_buff_mod_added", set()) & set(self._buff_rust_lookup)
             self._buff_modified = False
             self._buff_current_item = None
             try:
@@ -11574,7 +11649,7 @@ class ItemBuffsTab(QWidget):
                 except RuntimeError:
                     pass
             try:
-                self._buff_status_label.setText("Reset complete — vanilla state restored.")
+                self._buff_status_label.setText("Reset complete — loaded item definitions restored.")
             except RuntimeError:
                 pass
         except Exception as e:
@@ -13697,6 +13772,7 @@ class ItemBuffsTab(QWidget):
         self._buff_refresh_stats()
 
     def _open_item_copy_dialog(self, rust_info: dict) -> None:
+        from copy import deepcopy
         from PySide6.QtWidgets import QAbstractItemView
         current_item = self._buff_current_item
         display_name = lambda i: self._name_db.get_name(i.item_key) if hasattr(self, '_name_db') else i.name
@@ -13780,112 +13856,182 @@ class ItemBuffsTab(QWidget):
         remove_btn = QPushButton("Remove Selected")
         remove_btn.clicked.connect(lambda: [[selected_items.pop(k, None) for k in refresh()[1].keys()], reload_selected()])
 
-        def copy_data(donor, copy_type=None, skip=False):
-            if not skip:
-                warn = ""
-                if copy_type == "data":
-                    warn = ("\n\nWARNING: Copying RAW data from one item to another is"
-                            " dangerous, undefined behaviour!")
-                reply = QMessageBox.question(
-                    dlg, "Replace Item Data",
-                    f"All {copy_type or 'selected data'} in the selected items will be"
-                    f" overwritten by the donor item.{warn}\n\nContinue?",
-                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
-                if reply != QMessageBox.Yes:
-                    return
+        stat_fields = ("max_stat_list", "regen_stat_list", "stat_list_static",
+                       "stat_list_static_level")
 
-            clone = lambda data: json.loads(json.dumps(data))
-            skipped = 0
-            for key in selected_items:
-                target = self._buff_rust_lookup.get(key)
-                if not target:
-                    skipped += 1
-                    continue
-                match copy_type:
-                    case 'passives':
-                        target['equip_passive_skill_list'] = clone(donor['equip_passive_skill_list'])
-                    case 'buffs':
-                        src_edl = donor.get('enchant_data_list', [])
-                        if src_edl:
-                            src_buffs = clone(src_edl[0].get('equip_buffs', []))
-                            edl = target.setdefault('enchant_data_list', [{"level": 0, "equip_buffs": []}])
-                            for ed in edl:
-                                ed['equip_buffs'] = src_buffs
-                    case 'stats':
-                        src_edl = clone(donor.get('enchant_data_list', []))
-                        edl = target.get('enchant_data_list', [])
-                        if len(src_edl) > len(edl):
-                            target['enchant_data_list'] = [
-                                {"level": i, 'enchant_stat_data': ed['enchant_stat_data']} for i, ed in enumerate(src_edl)]
-                        else:
-                            for i, ed in enumerate(src_edl):
-                                edl[i]['enchant_stat_data'] = ed['enchant_stat_data']
-                    case 'sockets':
-                        src_ddd = clone(donor.get('drop_default_data'))
-                        ddd = target.setdefault('drop_default_data', {})
-                        if src_ddd:
-                            ddd['socket_item_list'] = src_ddd['socket_item_list']
-                            ddd['add_socket_material_item_list'] = src_ddd['add_socket_material_item_list']
-                            ddd['socket_valid_count'] = src_ddd['socket_valid_count']
-                            ddd['use_socket'] = src_ddd['use_socket']
-                    case 'gimmick':
-                        target['gimmick_info'] = donor.get('gimmick_info', 0)
-                        target['docking_child_data'] = clone(donor.get('docking_child_data'))
-                        target['gimmick_state_list'] = clone(donor.get('gimmick_state_list'))
-                        target['gimmick_visual_prefab_data_list'] = clone(donor.get('gimmick_visual_prefab_data_list'))
-                    case 'data':
-                        new_data = clone(donor)
-                        new_data['key'] = target['key']
-                        new_data['string_key'] = target['string_key']
-                        self._safely_replace_buff_item(key, new_data)
-                    case 'selected':
-                        selected_data = refresh()[0]
-                        sp, sb, ss, sl = [], [], {}, []
-                        data_types = set()
-                        for data in selected_data:
-                            if not data or data[0] == 'header':
-                                continue
-                            data_types.add(data[0])
-                            match data[0]:
-                                case 'socket': sl.append(data[1])
-                                case 'passive': sp.append(data[1])
-                                case 'stat': ss.setdefault(data[2], []).append(data[1])
-                                case 'buff': sb.append(data[1])
-                        edl = clone(donor['enchant_data_list'])
-                        bl = [b for b in edl[0]['equip_buffs'] if b['buff'] in sb] if edl else []
-                        new_data = {}
-                        if edl:
-                            new_data['enchant_data_list'] = []
-                            for ed in edl:
-                                esd = ed['enchant_stat_data']
-                                new_data['enchant_data_list'].append({
-                                    "level": ed['level'],
-                                    "enchant_stat_data": {
-                                        "max_stat_list": [s for s in esd.get('max_stat_list', []) if s['stat'] in ss.get('max_stat_list', [])],
-                                        "regen_stat_list": [s for s in esd.get('regen_stat_list', []) if s['stat'] in ss.get('regen_stat_list', [])],
-                                        "stat_list_static": [s for s in esd.get('stat_list_static', []) if s['stat'] in ss.get('stat_list_static', [])],
-                                        "stat_list_static_level": [s for s in esd.get('stat_list_static_level', []) if s['stat'] in ss.get('stat_list_static_level', [])],
-                                    },
-                                    "equip_buffs": bl,
-                                })
-                        new_data['equip_passive_skill_list'] = [
-                            p for p in clone(donor['equip_passive_skill_list']) if p['skill'] in sp]
-                        if sl:
-                            new_data['drop_default_data'] = {
-                                "socket_item_list": sl,
-                                "socket_valid_count": len(sl),
-                                "use_socket": 1,
-                                "add_socket_material_item_list": donor['drop_default_data']['add_socket_material_item_list'][:len(sl)],
-                            }
-                        for dtype in data_types:
-                            copy_data(new_data, copy_type=f"{dtype}s", skip=True)
-                    case _:
-                        pass
-            if not skip:
+        def merge_entries(target, field, entries, id_field, value_field, *, add=False):
+            if not entries:
+                return False
+            existing = target.get(field) or []
+            merged = {}
+            for entry in [*existing, *entries]:
+                entry_id = entry[id_field]
+                if entry_id not in merged:
+                    merged[entry_id] = deepcopy(entry)
+                else:
+                    previous = merged[entry_id][value_field]
+                    incoming = entry[value_field]
+                    merged[entry_id][value_field] = previous + incoming if add else max(previous, incoming)
+            if add:
+                bits = 8 if field == "stat_list_static_level" else 64
+                lower, upper = -(1 << (bits - 1)), (1 << (bits - 1)) - 1
+                for entry in merged.values():
+                    if not lower <= entry[value_field] <= upper:
+                        raise ValueError(
+                            f"Stat {entry[id_field]} in {field} would have value "
+                            f"{entry[value_field]}, outside {lower} to {upper}.")
+            result = list(merged.values())
+            if result != existing:
+                target[field] = result
+                return True
+            return False
+
+        def new_enchant_level(level):
+            return {
+                "level": level,
+                "enchant_stat_data": {field: [] for field in stat_fields},
+                "buy_price_list": [],
+                "equip_buffs": [],
+                "equip_passive_buffs": [],
+                "unk_u32_112": 0,
+            }
+
+        def copy_data(donor, copy_type):
+            targets = [self._buff_rust_lookup[key] for key in selected_items
+                       if key != donor["key"] and key in self._buff_rust_lookup]
+            if not targets:
+                QMessageBox.information(dlg, "Copy Item Data", "Add at least one destination item.")
+                return
+
+            selected = copy_type == "selected"
+            rows = [row for row in refresh()[0] if row] if selected else []
+            socket_ids = [row[1] for row in rows if row[0] == "socket"]
+            if selected or copy_type in ("stats", "buffs", "passives"):
+                title = "Add Item Data"
+                what = "the selected data" if selected else copy_type
+                prompt = (f"Copy {what} to {len(targets)} item(s)?\n\n"
+                          "Matching stat IDs add their values; duplicate buffs and passives keep the higher level.\n"
+                          "Each stat copy adds again.")
+                if socket_ids:
+                    prompt += "\nSelected sockets replace the destination's socket data."
+            else:
+                title = "Replace Item Data"
+                prompt = f"Replace {copy_type} on {len(targets)} item(s) with the donor's data?"
+                if copy_type == "data":
+                    prompt += "\n\nWARNING: Raw data can be incompatible with the destination item."
+            if QMessageBox.question(dlg, title, prompt, QMessageBox.Yes | QMessageBox.No,
+                                    QMessageBox.No) != QMessageBox.Yes:
+                return
+
+            src_levels = donor.get("enchant_data_list") or []
+            passives = donor.get("equip_passive_skill_list") or []
+            selected_level = self._eb_level_target.currentData()
+            display_level = selected_level if selected_level is not None and 0 <= selected_level < len(src_levels) else 0
+            buffs = (src_levels[display_level].get("equip_buffs") or []) if src_levels else []
+            if selected:
+                passive_ids = {row[1] for row in rows if row[0] == "passive"}
+                buff_ids = {row[1] for row in rows if row[0] == "buff"}
+                stat_ids = {(row[2], row[1]) for row in rows if row[0] == "stat"}
+                passives = [entry for entry in passives if entry["skill"] in passive_ids]
+                buffs = [entry for entry in buffs if entry["buff"] in buff_ids]
+
+            stats_by_level = []
+            if selected or copy_type == "stats":
+                for level in src_levels:
+                    stats = level.get("enchant_stat_data") or {}
+                    stat_lists = {
+                        field: [entry for entry in (stats.get(field) or [])
+                                if not selected or (field, entry["stat"]) in stat_ids]
+                        for field in stat_fields
+                    }
+                    stats_by_level.append((level["level"], stat_lists))
+                # Keep intermediate levels when a selected stat first appears at a higher level.
+                while stats_by_level and not any(stats_by_level[-1][1].values()):
+                    stats_by_level.pop()
+
+            pending = []
+            try:
+                for original in targets:
+                    target = deepcopy(original)
+                    item_changed = False
+                    if copy_type in ("selected", "stats", "buffs", "passives"):
+                        levels = target.get("enchant_data_list") or []
+                        if stats_by_level:
+                            by_level = {entry["level"]: entry for entry in levels}
+                            for number, stat_lists in stats_by_level:
+                                level = by_level.get(number)
+                                if level is None:
+                                    level = new_enchant_level(number)
+                                    levels.append(level)
+                                    by_level[number] = level
+                                    item_changed = True
+                                target_stats = level.get("enchant_stat_data") or {}
+                                for field, entries in stat_lists.items():
+                                    if merge_entries(target_stats, field, entries, "stat", "change_mb", add=True):
+                                        level["enchant_stat_data"] = target_stats
+                                        item_changed = True
+                        if buffs and copy_type in ("selected", "buffs"):
+                            if not levels:
+                                levels = [new_enchant_level(0)]
+                            for level in levels:
+                                item_changed |= merge_entries(level, "equip_buffs", buffs, "buff", "level")
+                        if levels and (stats_by_level or copy_type in ("selected", "buffs")):
+                            target["enchant_data_list"] = levels
+                        if copy_type in ("selected", "passives"):
+                            item_changed |= merge_entries(target, "equip_passive_skill_list",
+                                                           passives, "skill", "level")
+
+                    if copy_type == "sockets" or socket_ids:
+                        src_sockets = donor.get("drop_default_data") or {}
+                        if src_sockets:
+                            updates = {field: deepcopy(src_sockets[field]) for field in (
+                                "socket_item_list", "add_socket_material_item_list",
+                                "socket_valid_count", "use_socket") if field in src_sockets}
+                            if socket_ids:
+                                updates.update(socket_item_list=socket_ids.copy(),
+                                               socket_valid_count=len(socket_ids), use_socket=1)
+                                materials = updates.get("add_socket_material_item_list") or []
+                                updates["add_socket_material_item_list"] = materials[:len(socket_ids)]
+                            sockets = target.get("drop_default_data") or {}
+                            if any(sockets.get(field) != value for field, value in updates.items()):
+                                target["drop_default_data"] = sockets | updates
+                                item_changed = True
+                    elif copy_type == "gimmick":
+                        updates = {field: deepcopy(donor.get(field)) for field in (
+                            "docking_child_data", "gimmick_state_list", "gimmick_visual_prefab_data_list")}
+                        updates["gimmick_info"] = donor.get("gimmick_info", 0)
+                        if any(target.get(field) != value for field, value in updates.items()):
+                            target.update(updates)
+                            item_changed = True
+                    elif copy_type == "data":
+                        new_data = deepcopy(donor)
+                        new_data.update(key=target["key"], string_key=target["string_key"])
+                        if new_data != target:
+                            target.clear()
+                            target.update(new_data)
+                            item_changed = True
+                    if item_changed:
+                        pending.append((original, target))
+
+            except ValueError as exc:
+                QMessageBox.warning(dlg, "Copy Item Data", f"{exc}\n\nNo destination items were changed.")
+                return
+
+            for original, updated in pending:
+                original.clear()
+                original.update(updated)
+            changed = len(pending)
+            if changed:
+                donor_source = getattr(self, "_buff_mod_item_sources", {}).get(donor["key"])
+                if donor_source:
+                    dependencies = getattr(self, "_buff_copy_dependencies", set())
+                    dependencies.update(donor_source.mods)
+                    self._buff_copy_dependencies = dependencies
                 self._buff_modified = True
                 self._buff_refresh_stats()
-                QMessageBox.information(dlg, "Copy Successful",
-                    f"Item data replaced for {len(selected_items) - skipped} items.")
+                QMessageBox.information(dlg, "Copy Successful", f"Item data updated for {changed} item(s).")
+            else:
+                QMessageBox.information(dlg, "Copy Item Data", "No destination items changed.")
 
         selected_btn = QPushButton("Copy Selected Data")
         selected_btn.clicked.connect(lambda: copy_data(rust_info, "selected"))
