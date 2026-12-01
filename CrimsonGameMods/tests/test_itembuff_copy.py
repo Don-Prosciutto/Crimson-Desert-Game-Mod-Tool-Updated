@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QPushButton, QTableWidgetItem
+from PySide6.QtWidgets import QApplication, QComboBox, QDialog, QMessageBox, QPushButton, QTableWidgetItem
 
 source = Path(os.environ.get("CGM_SOURCE", Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(source / "CrimsonGameMods"))
@@ -58,7 +58,7 @@ class CopyDataTest(unittest.TestCase):
             cell.setData(Qt.UserRole, SimpleNamespace(item_key=item["key"], name=item["string_key"]))
             self.tab._buff_items_table.setItem(row, 1, cell)
 
-    def copy(self, buttons, selections=(), target_rows=(1, 2)):
+    def copy(self, buttons, selections=(), target_rows=(1, 2), mode="add"):
         stats_table = self.tab._buff_stats_table
         stats_table.setRowCount(len(selections))
         for row, descriptor in enumerate(selections):
@@ -68,6 +68,11 @@ class CopyDataTest(unittest.TestCase):
 
         def drive(dlg):
             btns = {button.text(): button for button in dlg.findChildren(QPushButton)}
+            self.dialog_buttons = btns
+            for combo in dlg.findChildren(QComboBox):
+                index = combo.findData(mode)
+                if index >= 0:
+                    combo.setCurrentIndex(index)
             for row in target_rows:
                 self.tab._buff_items_table.selectRow(row)
             btns["Add Selected"].click()
@@ -188,6 +193,37 @@ class CopyDataTest(unittest.TestCase):
                 self.assertEqual(self.tab._buff_rust_items, before)
                 self.assertFalse(self.tab._buff_modified)
                 self.last_warning.assert_called_once()
+
+    def test_default_mode_replaces_matching_values(self):
+        self.copy(["Copy Stat Data", "Copy Stat Data", "Copy Passive Data"], target_rows=(1,), mode="replace")
+        levels = self.target["enchant_data_list"]
+        # stat 100 takes the donor's 9 (not 2 + 9 + 9), stat 103 of the destination stays
+        self.assertEqual(levels[0]["enchant_stat_data"]["max_stat_list"],
+                         [stat(100, 9), stat(103, 12), stat(101, 4), stat(102, 6)])
+        self.assertEqual(levels[0]["enchant_stat_data"]["stat_list_static"], [stat(150, 6)])
+        # passive 10 takes the donor's level 9; the destination's own passive 13 stays
+        self.assertEqual(self.target["equip_passive_skill_list"][:2], [skill(10, 9), skill(13, 3)])
+
+    def test_default_mode_is_replace(self):
+        tab = self.tab
+        seen = {}
+
+        def drive(dlg):
+            for combo in dlg.findChildren(QComboBox):
+                if combo.findData("add") >= 0:
+                    seen["mode"] = combo.currentData()
+            return QDialog.Accepted
+        with patch.object(QDialog, "exec", drive):
+            tab._open_item_copy_dialog(self.donor)
+        self.assertEqual(seen.get("mode"), "replace")
+
+    def test_undo_last_copy_restores_destinations(self):
+        self.copy(["Copy Stat Data", "Copy Stat Data", "Undo last copy"], target_rows=(1,))
+        levels = self.target["enchant_data_list"]
+        # after two additive copies, undo restores the state before the second one
+        self.assertEqual(levels[0]["enchant_stat_data"]["max_stat_list"],
+                         [stat(100, 11), stat(103, 12), stat(101, 4), stat(102, 6)])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

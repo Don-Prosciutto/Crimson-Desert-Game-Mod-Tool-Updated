@@ -1202,6 +1202,20 @@ class ItemBuffsTab(QWidget):
 
             more_menu.addSeparator()
 
+            act_dmm = more_menu.addAction("Read items from enabled DMM mods")
+            act_dmm.setCheckable(True)
+            act_dmm.setChecked(bool(self._config.get("itembuffs_read_dmm_items", False)))
+            act_dmm.setToolTip(
+                "Off by default. When on, Load from Game also reads the items that your enabled "
+                "DMM mods add (read only), so you can find and edit them. An export that edits "
+                "such an item needs that mod enabled and loaded before it in DMM.")
+
+            def _toggle_dmm_items(on: bool) -> None:
+                self._config["itembuffs_read_dmm_items"] = bool(on)
+                self.config_save_requested.emit()
+                self._buff_status_label.setText(
+                    "Items from DMM mods: " + ("on" if on else "off") + " - click Load from Game again.")
+            act_dmm.toggled.connect(_toggle_dmm_items)
             more_menu.addAction("Show discovered mod items…", self._buff_show_mod_sources)
             act_save = more_menu.addAction("Save edits as config (not a mod)...")
             act_save.setToolTip("Saves your edits to load them into this tool again later. This is not a mod: DMM cannot load it. To make a mod, use Export as Field JSON (v3).")
@@ -3733,7 +3747,13 @@ class ItemBuffsTab(QWidget):
         self._buff_config_intents = []
         self._buff_export_documents = {}
         self._buff_discovery_summary = "Vanilla extraction; DMM discovery was not requested."
+        self._buff_discovery_error = ""
         if getattr(self, "_buff_force_vanilla", False):
+            return raw, source
+        if not self._config.get("itembuffs_read_dmm_items", False):
+            self._buff_discovery_summary = (
+                "Items from DMM mods are not read. Turn on More > Read items from "
+                "enabled DMM mods, then Load from Game again.")
             return raw, source
         game = self._buff_patcher.game_path
         dmm_dir = locate_dmm(self._config, game)
@@ -3786,6 +3806,7 @@ class ItemBuffsTab(QWidget):
             return result.body, source
         except Exception as exc:
             self._buff_discovery_summary = f"DMM item discovery failed: {exc}\nLoaded the extracted table unchanged."
+            self._buff_discovery_error = str(exc)
             log.exception("DMM item discovery")
             return raw, source
 
@@ -4007,6 +4028,8 @@ class ItemBuffsTab(QWidget):
                    if getattr(self, "_buff_mod_discovery", None) else "")
                 + (" Preview issues: see More > Show discovered mod items."
                    if getattr(getattr(self, "_buff_mod_discovery", None), "notes", []) else "")
+                + (" Items from DMM mods could NOT be read - hover here for details."
+                   if getattr(self, "_buff_discovery_error", "") else "")
             )
             self._buff_status_label.setToolTip(self._buff_discovery_summary)
         except Exception as e:
@@ -10244,6 +10267,12 @@ class ItemBuffsTab(QWidget):
                     existing_doc = json.load(existing)
                 if is_cgm_export(existing_doc):
                     previous = existing_doc
+            if previous is not None:
+                choice = self._buff_ask_export_merge(filename)
+                if choice == "replace":
+                    previous = None
+                elif choice != "keep":
+                    return
             doc = compose_export(previous, doc, filename, self._buff_rust_items)
             doc["modinfo"]["cgm_generator_version"] = APP_VERSION
             total = sum(len(target.get("intents", [])) for target in doc["targets"])
@@ -10260,6 +10289,8 @@ class ItemBuffsTab(QWidget):
             return
 
         try:
+            if os.path.isfile(path):
+                shutil.copy2(path, path + ".bak")     # the earlier export, just in case
             with open(path, 'w', encoding='utf-8') as f:
                 json.dump(doc, f, indent=2, ensure_ascii=False, default=str)
             import copy as _copy
@@ -10622,6 +10653,23 @@ class ItemBuffsTab(QWidget):
                 if old is not None and old.item_key in by_key:
                     cell.setData(Qt.UserRole, by_key[old.item_key])
         self._rebuild_index()
+
+    def _buff_ask_export_merge(self, filename: str) -> Optional[str]:
+        """'keep' (add to the earlier export), 'replace' or None (cancel)."""
+        box = QMessageBox(self)
+        box.setWindowTitle("Export Field JSON v3")
+        box.setText(f"{filename} already has item edits from an earlier export.")
+        box.setInformativeText(
+            "Add to it: keep the earlier edits and add your current changes.\n"
+            "Replace: the file only contains your current changes.\n\n"
+            "The old file is kept as a .bak copy either way.")
+        keep_btn = box.addButton("Add to it", QMessageBox.AcceptRole)
+        replace_btn = box.addButton("Replace", QMessageBox.DestructiveRole)
+        box.addButton(QMessageBox.Cancel)
+        box.setDefaultButton(keep_btn)
+        box.exec()
+        clicked = box.clickedButton()
+        return "keep" if clicked is keep_btn else "replace" if clicked is replace_btn else None
 
     def _buff_save_config(self) -> None:
         if not getattr(self, "_buff_rust_items", None):
@@ -13859,19 +13907,26 @@ class ItemBuffsTab(QWidget):
         stat_fields = ("max_stat_list", "regen_stat_list", "stat_list_static",
                        "stat_list_static_level")
 
-        def merge_entries(target, field, entries, id_field, value_field, *, add=False):
+        def merge_entries(target, field, entries, id_field, value_field, *, mode="replace"):
+            """mode: replace = the donor's value wins (default), add = values
+            are summed (stats), max = the higher value stays (buffs, passives)."""
             if not entries:
                 return False
+            add = mode == "add"
             existing = target.get(field) or []
             merged = {}
-            for entry in [*existing, *entries]:
+            for entry in existing:
+                merged.setdefault(entry[id_field], deepcopy(entry))
+            for entry in entries:
                 entry_id = entry[id_field]
                 if entry_id not in merged:
                     merged[entry_id] = deepcopy(entry)
                 else:
                     previous = merged[entry_id][value_field]
                     incoming = entry[value_field]
-                    merged[entry_id][value_field] = previous + incoming if add else max(previous, incoming)
+                    merged[entry_id][value_field] = (
+                        previous + incoming if add else
+                        max(previous, incoming) if mode == "max" else incoming)
             if add:
                 bits = 8 if field == "stat_list_static_level" else 64
                 lower, upper = -(1 << (bits - 1)), (1 << (bits - 1)) - 1
@@ -13906,12 +13961,20 @@ class ItemBuffsTab(QWidget):
             selected = copy_type == "selected"
             rows = [row for row in refresh()[0] if row] if selected else []
             socket_ids = [row[1] for row in rows if row[0] == "socket"]
+            add_mode = mode_box.currentData() == "add"
             if selected or copy_type in ("stats", "buffs", "passives"):
-                title = "Add Item Data"
                 what = "the selected data" if selected else copy_type
-                prompt = (f"Copy {what} to {len(targets)} item(s)?\n\n"
-                          "Matching stat IDs add their values; duplicate buffs and passives keep the higher level.\n"
-                          "Each stat copy adds again.")
+                if add_mode:
+                    title = "Add Item Data"
+                    prompt = (f"Copy {what} to {len(targets)} item(s)?\n\n"
+                              "ADD UP: matching stat IDs add their values; duplicate buffs and passives "
+                              "keep the higher level.\nEach click adds again - use Undo last copy if you "
+                              "clicked twice.")
+                else:
+                    title = "Copy Item Data"
+                    prompt = (f"Copy {what} to {len(targets)} item(s)?\n\n"
+                              "REPLACE: values that exist on both items take the donor's value; "
+                              "everything else on the destination stays.")
                 if socket_ids:
                     prompt += "\nSelected sockets replace the destination's socket data."
             else:
@@ -13967,19 +14030,22 @@ class ItemBuffsTab(QWidget):
                                     item_changed = True
                                 target_stats = level.get("enchant_stat_data") or {}
                                 for field, entries in stat_lists.items():
-                                    if merge_entries(target_stats, field, entries, "stat", "change_mb", add=True):
+                                    if merge_entries(target_stats, field, entries, "stat", "change_mb",
+                                                     mode="add" if add_mode else "replace"):
                                         level["enchant_stat_data"] = target_stats
                                         item_changed = True
                         if buffs and copy_type in ("selected", "buffs"):
                             if not levels:
                                 levels = [new_enchant_level(0)]
                             for level in levels:
-                                item_changed |= merge_entries(level, "equip_buffs", buffs, "buff", "level")
+                                item_changed |= merge_entries(level, "equip_buffs", buffs, "buff", "level",
+                                                              mode="max" if add_mode else "replace")
                         if levels and (stats_by_level or copy_type in ("selected", "buffs")):
                             target["enchant_data_list"] = levels
                         if copy_type in ("selected", "passives"):
                             item_changed |= merge_entries(target, "equip_passive_skill_list",
-                                                           passives, "skill", "level")
+                                                           passives, "skill", "level",
+                                                           mode="max" if add_mode else "replace")
 
                     if copy_type == "sockets" or socket_ids:
                         src_sockets = donor.get("drop_default_data") or {}
@@ -14017,6 +14083,8 @@ class ItemBuffsTab(QWidget):
                 QMessageBox.warning(dlg, "Copy Item Data", f"{exc}\n\nNo destination items were changed.")
                 return
 
+            self._buff_copy_undo = [(original, deepcopy(original)) for original, _ in pending]
+            undo_btn.setEnabled(bool(pending))
             for original, updated in pending:
                 original.clear()
                 original.update(updated)
@@ -14048,6 +14116,28 @@ class ItemBuffsTab(QWidget):
         raw_btn = QPushButton("Copy RAW Data")
         raw_btn.clicked.connect(lambda: copy_data(rust_info, "data"))
 
+        mode_box = QComboBox()
+        mode_box.addItem("Existing values: replace", "replace")
+        mode_box.addItem("Existing values: add up", "add")
+        mode_box.setToolTip("Replace (default): a value both items have takes the donor's value.\n"
+                            "Add up: stats are added together, buffs/passives keep the higher level.\n"
+                            "Socket, gimmick and RAW copies always replace.")
+        undo_btn = QPushButton("Undo last copy")
+        undo_btn.setEnabled(bool(getattr(self, "_buff_copy_undo", None)))
+
+        def undo_copy():
+            saved = getattr(self, "_buff_copy_undo", None) or []
+            for original, before in saved:
+                original.clear()
+                original.update(before)
+            self._buff_copy_undo = []
+            undo_btn.setEnabled(False)
+            if saved:
+                self._buff_refresh_stats()
+                QMessageBox.information(dlg, "Undo last copy",
+                                        f"Restored {len(saved)} item(s) to before the last copy.")
+        undo_btn.clicked.connect(undo_copy)
+
         top_bar.addWidget(self._buff_search)
         top_bar.addWidget(add_btn)
         top_bar.addWidget(remove_btn)
@@ -14058,6 +14148,8 @@ class ItemBuffsTab(QWidget):
         bottom_bar.addWidget(stat_btn)
         bottom_bar.addWidget(buff_btn)
         bottom_bar.addWidget(raw_btn)
+        bottom_bar.addWidget(mode_box)
+        bottom_bar.addWidget(undo_btn)
 
         splitter.addWidget(self._buff_stats_table)
         splitter.addWidget(self._buff_items_table)

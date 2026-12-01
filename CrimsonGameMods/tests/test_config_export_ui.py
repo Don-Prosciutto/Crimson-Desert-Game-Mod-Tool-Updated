@@ -19,9 +19,10 @@ class ConfigExportUITest(unittest.TestCase):
              patch.object(self.tab,"_confirm_weapon_buff_risk",return_value=True):
             self.tab._buff_load_config()
 
-    def export(self,path):
+    def export(self,path,choice="keep"):
         with patch.object(QInputDialog,"getText",return_value=("My ItemBuffs Mod armored",True)), \
              patch.object(QFileDialog,"getSaveFileName",return_value=(str(path),"")), \
+             patch.object(self.tab,"_buff_ask_export_merge",return_value=choice), \
              patch.object(self.tab,"_confirm_weapon_buff_risk",return_value=True):
             self.tab._buff_export_field_json_v3_inner()
         self.assertTrue(path.exists(),"CGM did not export the explicit edits")
@@ -68,6 +69,22 @@ class ConfigExportUITest(unittest.TestCase):
         self.assertTrue(any(i["field"]=="max_endurance" and i["new"]==123 for i in intents))
         self.assertTrue(any(i["field"]=="max_stack_count" and i["new"]==22 for i in intents))
         self.assertNotIn(name,doc["modinfo"].get("cgm_source_mods",[]))
+
+    def test_replace_choice_drops_old_edits_and_keeps_backup(self):
+        name="My_ItemBuffs_Mod_armored.field.json"
+        old={"format":3,"format_minor":1,"modinfo":{"author":"CrimsonGameMods ItemBuffs","version":"1.0"},
+             "targets":[{"file":"iteminfo.pabgb","intents":[
+                 {"op":"set","key":self.donor["key"],"entry":self.donor["string_key"],"field":"max_endurance","new":123}]}]}
+        path=self.root/name
+        path.write_text(json.dumps(old))
+        self.tab._buff_extract_rust()
+        self.tab._buff_rust_lookup[self.donor["key"]]["max_stack_count"]=22
+        doc=self.export(path,choice="replace")
+        intents=[i for t in doc["targets"] for i in t["intents"]]
+        self.assertFalse(any(i["field"]=="max_endurance" for i in intents))
+        self.assertTrue(any(i["field"]=="max_stack_count" and i["new"]==22 for i in intents))
+        backup=path.with_name(name+".bak")
+        self.assertEqual(json.loads(backup.read_text()),old)
 
     def test_repeated_export_after_loading_another_config_keeps_saved_edits(self):
         name="My_ItemBuffs_Mod_armored.field.json"

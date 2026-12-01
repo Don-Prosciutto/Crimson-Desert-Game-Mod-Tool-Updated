@@ -31,7 +31,7 @@ class ModItemUITest(unittest.TestCase):
         (self.root/"config.json").write_text(json.dumps({"modsPath":str(self.root/"mods"),"activeMods":["items.json"],"definitiveLoadOrder":["items.json"]}))
         self.tab=ItemBuffsTab(name_db=SimpleNamespace(get_name=lambda k:"Unknown "+str(k)))
         self.tab._ensure_built()
-        self.tab._config={"dmm_dir":str(self.root),"game_install_path":str(self.root/"game")}
+        self.tab._config={"dmm_dir":str(self.root),"game_install_path":str(self.root/"game"),"itembuffs_read_dmm_items":True}
         self.tab._game_path=str(self.root/"game")
         self.tab._buff_patcher=ItemBuffPatcher(self.tab._game_path)
         self.tab._buff_patcher._original_data=self.raw
@@ -124,6 +124,10 @@ class ModItemUITest(unittest.TestCase):
             buttons={b.text():b for b in dlg.findChildren(QPushButton)}
             self.tab._buff_items_table.selectRow(0)
             buttons["Add Selected"].click()
+            from PySide6.QtWidgets import QComboBox
+            for combo in dlg.findChildren(QComboBox):
+                if combo.findData("add") >= 0:
+                    combo.setCurrentIndex(combo.findData("add"))
             buttons["Copy Stat Data"].click()
             return QDialog.Accepted
         with patch.object(QDialog,"exec",drive),patch.object(self.tab,"_buff_refresh_stats"):
