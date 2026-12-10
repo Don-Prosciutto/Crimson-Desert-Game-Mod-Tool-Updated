@@ -12,7 +12,7 @@ from urllib.error import URLError
 log = logging.getLogger(__name__)
 
 
-APP_VERSION = "2.6.7"
+APP_VERSION = "2.6.8"
 
 APP_VARIANT = "gamemods"
 

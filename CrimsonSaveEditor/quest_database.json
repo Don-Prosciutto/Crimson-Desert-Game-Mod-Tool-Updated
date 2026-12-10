@@ -4698,7 +4698,8 @@
    1014320,
    1014321,
    1014322,
-   1014323
+   1014323,
+   1051862
   ],
   "gauges": []
  },
@@ -46962,6 +46963,86 @@
   "gauges": []
  },
  {
+  "key": 1000121,
+  "name": "Contents_MiniGame_PistolShot_Mission",
+  "display": "Shooting",
+  "category": 0,
+  "category_name": "Side",
+  "quest_type": 2,
+  "quest_group": 6007,
+  "missions": [
+   1000196,
+   1000304
+  ],
+  "stages": [],
+  "gauges": []
+ },
+ {
+  "key": 1000839,
+  "name": "Contents_MiniGame_Armwrest_Mission",
+  "display": "Test of Strength",
+  "category": 0,
+  "category_name": "Side",
+  "quest_type": 2,
+  "quest_group": 6007,
+  "missions": [
+   1003192,
+   1003193,
+   1003194,
+   1002159
+  ],
+  "stages": [],
+  "gauges": []
+ },
+ {
+  "key": 1000413,
+  "name": "Contents_MiniGame_Duel_Unarmed_Mission",
+  "display": "Duel",
+  "category": 0,
+  "category_name": "Side",
+  "quest_type": 2,
+  "quest_group": 6007,
+  "missions": [
+   1002160,
+   1000396,
+   1002161,
+   1002162,
+   1002163
+  ],
+  "stages": [],
+  "gauges": []
+ },
+ {
+  "key": 1000286,
+  "name": "Contents_MiniGame_Race_Mission",
+  "display": "Racing",
+  "category": 0,
+  "category_name": "Side",
+  "quest_type": 2,
+  "quest_group": 6007,
+  "missions": [
+   1000423
+  ],
+  "stages": [],
+  "gauges": []
+ },
+ {
+  "key": 1000296,
+  "name": "Contents_MiniGame_Seotda_Mission",
+  "display": "Mind Games",
+  "category": 0,
+  "category_name": "Side",
+  "quest_type": 2,
+  "quest_group": 6007,
+  "missions": [
+   1002158,
+   1000625,
+   1002164
+  ],
+  "stages": [],
+  "gauges": []
+ },
+ {
   "key": 1000390,
   "name": "Challenge_LegendAnimal_II",
   "display": "Mysterious Animals",
@@ -47392,86 +47473,6 @@
    1000144,
    1001202,
    1001203
-  ],
-  "stages": [],
-  "gauges": []
- },
- {
-  "key": 1000121,
-  "name": "Contents_MiniGame_PistolShot_Mission",
-  "display": "Shooting",
-  "category": 0,
-  "category_name": "Side",
-  "quest_type": 2,
-  "quest_group": 6007,
-  "missions": [
-   1000196,
-   1000304
-  ],
-  "stages": [],
-  "gauges": []
- },
- {
-  "key": 1000839,
-  "name": "Contents_MiniGame_Armwrest_Mission",
-  "display": "Test of Strength",
-  "category": 0,
-  "category_name": "Side",
-  "quest_type": 2,
-  "quest_group": 6007,
-  "missions": [
-   1003192,
-   1003193,
-   1003194,
-   1002159
-  ],
-  "stages": [],
-  "gauges": []
- },
- {
-  "key": 1000413,
-  "name": "Contents_MiniGame_Duel_Unarmed_Mission",
-  "display": "Duel",
-  "category": 0,
-  "category_name": "Side",
-  "quest_type": 2,
-  "quest_group": 6007,
-  "missions": [
-   1002160,
-   1000396,
-   1002161,
-   1002162,
-   1002163
-  ],
-  "stages": [],
-  "gauges": []
- },
- {
-  "key": 1000286,
-  "name": "Contents_MiniGame_Race_Mission",
-  "display": "Racing",
-  "category": 0,
-  "category_name": "Side",
-  "quest_type": 2,
-  "quest_group": 6007,
-  "missions": [
-   1000423
-  ],
-  "stages": [],
-  "gauges": []
- },
- {
-  "key": 1000296,
-  "name": "Contents_MiniGame_Seotda_Mission",
-  "display": "Mind Games",
-  "category": 0,
-  "category_name": "Side",
-  "quest_type": 2,
-  "quest_group": 6007,
-  "missions": [
-   1002158,
-   1000625,
-   1002164
   ],
   "stages": [],
   "gauges": []
@@ -52180,6 +52181,8 @@
    1004775,
    1004354,
    1013084,
+   1051863,
+   1051864,
    1011876
   ],
   "gauges": [
@@ -53190,6 +53193,8 @@
    1004564,
    1004135,
    1013115,
+   1051865,
+   1051866,
    1000144,
    1004136
   ],
@@ -70214,6 +70219,34 @@
    1050283,
    1050284,
    1050291
+  ],
+  "gauges": [],
+  "dlc": true
+ },
+ {
+  "key": 1001283,
+  "name": "Quest_Node_Ocean_Wanted_After",
+  "display": "[DLC] Outlaws of the Ocean Completion Schedule",
+  "category": 0,
+  "category_name": "Side",
+  "quest_type": 2,
+  "quest_group": 0,
+  "missions": [],
+  "stages": [
+   1051868,
+   1051869,
+   1051870,
+   1051871,
+   1051872,
+   1051873,
+   1051874,
+   1051875,
+   1051876,
+   1051877,
+   1051878,
+   1051879,
+   1051880,
+   1051881
   ],
   "gauges": [],
   "dlc": true

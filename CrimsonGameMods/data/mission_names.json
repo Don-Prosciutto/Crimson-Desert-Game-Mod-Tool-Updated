@@ -3805,6 +3805,81 @@
   "display": "Dangerous Sparkle"
  },
  {
+  "key": 1000196,
+  "name": "Mission_MiniGame_ArrowShot",
+  "display": "Hawkeye"
+ },
+ {
+  "key": 1000304,
+  "name": "Mission_MiniGame_PistolShot",
+  "display": "Silver Trigger"
+ },
+ {
+  "key": 1003192,
+  "name": "Mission_MiniGame_Armwrest_Hernand",
+  "display": "Hero's Handshake I"
+ },
+ {
+  "key": 1003193,
+  "name": "Mission_MiniGame_Armwrest_Calphade",
+  "display": "Hero's Handshake II"
+ },
+ {
+  "key": 1003194,
+  "name": "Mission_MiniGame_Armwrest_Pailunese",
+  "display": "Hero's Handshake III"
+ },
+ {
+  "key": 1002159,
+  "name": "Mission_MiniGame_Handwrest",
+  "display": "Freesword's Grasp"
+ },
+ {
+  "key": 1002160,
+  "name": "Mission_MiniGame_Duel_Unarmed",
+  "display": "Steel Fist"
+ },
+ {
+  "key": 1000396,
+  "name": "Mission_MiniGame_Duel",
+  "display": "Throne of the War God"
+ },
+ {
+  "key": 1002161,
+  "name": "Mission_MiniGame_Duel_Wrestling",
+  "display": "Indomitable Will"
+ },
+ {
+  "key": 1002162,
+  "name": "Mission_MiniGame_Duel_Spear",
+  "display": "Dragon's Fang"
+ },
+ {
+  "key": 1002163,
+  "name": "Mission_MiniGame_Duel_MainWeapon",
+  "display": "Undying Knight"
+ },
+ {
+  "key": 1000423,
+  "name": "Mission_MiniGame_Race",
+  "display": "Darkhooves Grand Prix"
+ },
+ {
+  "key": 1002158,
+  "name": "Mission_MiniGame_RockPaperSci",
+  "display": "A Silent War"
+ },
+ {
+  "key": 1000625,
+  "name": "Mission_MiniGame_Seotda",
+  "display": "A Bloom of High Stakes"
+ },
+ {
+  "key": 1002164,
+  "name": "Mission_MiniGame_Variant_Seotda",
+  "display": "Key of Destiny"
+ },
+ {
   "key": 1003957,
   "name": "Mission_Legendanimal_Macaw_Parrot",
   "display": "Hyacinth Macaw"
@@ -4578,81 +4653,6 @@
   "key": 1001203,
   "name": "Challenge_SealedArtifact_ChallengeAndChange_IX",
   "display": "Not So Fast"
- },
- {
-  "key": 1000196,
-  "name": "Mission_MiniGame_ArrowShot",
-  "display": "Hawkeye"
- },
- {
-  "key": 1000304,
-  "name": "Mission_MiniGame_PistolShot",
-  "display": "Silver Trigger"
- },
- {
-  "key": 1003192,
-  "name": "Mission_MiniGame_Armwrest_Hernand",
-  "display": "Hero's Handshake I"
- },
- {
-  "key": 1003193,
-  "name": "Mission_MiniGame_Armwrest_Calphade",
-  "display": "Hero's Handshake II"
- },
- {
-  "key": 1003194,
-  "name": "Mission_MiniGame_Armwrest_Pailunese",
-  "display": "Hero's Handshake III"
- },
- {
-  "key": 1002159,
-  "name": "Mission_MiniGame_Handwrest",
-  "display": "Freesword's Grasp"
- },
- {
-  "key": 1002160,
-  "name": "Mission_MiniGame_Duel_Unarmed",
-  "display": "Steel Fist"
- },
- {
-  "key": 1000396,
-  "name": "Mission_MiniGame_Duel",
-  "display": "Throne of the War God"
- },
- {
-  "key": 1002161,
-  "name": "Mission_MiniGame_Duel_Wrestling",
-  "display": "Indomitable Will"
- },
- {
-  "key": 1002162,
-  "name": "Mission_MiniGame_Duel_Spear",
-  "display": "Dragon's Fang"
- },
- {
-  "key": 1002163,
-  "name": "Mission_MiniGame_Duel_MainWeapon",
-  "display": "Undying Knight"
- },
- {
-  "key": 1000423,
-  "name": "Mission_MiniGame_Race",
-  "display": "Darkhooves Grand Prix"
- },
- {
-  "key": 1002158,
-  "name": "Mission_MiniGame_RockPaperSci",
-  "display": "A Silent War"
- },
- {
-  "key": 1000625,
-  "name": "Mission_MiniGame_Seotda",
-  "display": "A Bloom of High Stakes"
- },
- {
-  "key": 1002164,
-  "name": "Mission_MiniGame_Variant_Seotda",
-  "display": "Key of Destiny"
  },
  {
   "key": 1001993,
@@ -16430,6 +16430,246 @@
   "display": "Defeat the {StaticInfo:Knowledge:Knowledge_LandSpider_BismuthQueen#Queen Bismuth Oreback Crab}"
  },
  {
+  "key": 4294966577,
+  "name": "Mission_MiniGame_ArrowShot_0",
+  "display": "Win once in the archery contest"
+ },
+ {
+  "key": 4294966576,
+  "name": "Mission_MiniGame_ArrowShot_1",
+  "display": "Have a win streak in the archery contest"
+ },
+ {
+  "key": 1002805,
+  "name": "Mission_MiniGame_ArrowShot_2",
+  "display": "Beat the champion"
+ },
+ {
+  "key": 1002165,
+  "name": "Mission_MiniGame_PistolShot_0",
+  "display": "Win once in the shooting contest"
+ },
+ {
+  "key": 1002166,
+  "name": "Mission_MiniGame_PistolShot_1",
+  "display": "Have a win streak in the shooting contest"
+ },
+ {
+  "key": 1002811,
+  "name": "Mission_MiniGame_PistolShot_2",
+  "display": "Beat the champion"
+ },
+ {
+  "key": 1003195,
+  "name": "Mission_MiniGame_Armwrest_Hernand_0",
+  "display": "Win an arm wrestling match"
+ },
+ {
+  "key": 1003196,
+  "name": "Mission_MiniGame_Armwrest_Hernand_1",
+  "display": "Have a win streak in arm wrestling"
+ },
+ {
+  "key": 1003197,
+  "name": "Mission_MiniGame_Armwrest_Hernand_2",
+  "display": "Beat the champion"
+ },
+ {
+  "key": 1003198,
+  "name": "Mission_MiniGame_Armwrest_Calphade_0",
+  "display": "Win an arm wrestling match"
+ },
+ {
+  "key": 1003199,
+  "name": "Mission_MiniGame_Armwrest_Calphade_1",
+  "display": "Have a win streak in arm wrestling"
+ },
+ {
+  "key": 1003200,
+  "name": "Mission_MiniGame_Armwrest_Calphade_2",
+  "display": "Beat the champion"
+ },
+ {
+  "key": 1003201,
+  "name": "Mission_MiniGame_Armwrest_Pailunese_0",
+  "display": "Win an arm wrestling match"
+ },
+ {
+  "key": 1003202,
+  "name": "Mission_MiniGame_Armwrest_Pailunese_1",
+  "display": "Have a win streak in arm wrestling"
+ },
+ {
+  "key": 1003203,
+  "name": "Mission_MiniGame_Armwrest_Pailunese_2",
+  "display": "Beat the champion"
+ },
+ {
+  "key": 1002170,
+  "name": "Mission_MiniGame_Handwrest_0",
+  "display": "Win an hand wrestling match"
+ },
+ {
+  "key": 1002171,
+  "name": "Mission_MiniGame_Handwrest_1",
+  "display": "Have a win streak in hand wrestling"
+ },
+ {
+  "key": 1002844,
+  "name": "Mission_MiniGame_Handwrest_2",
+  "display": "Beat the champion"
+ },
+ {
+  "key": 1002173,
+  "name": "Mission_MiniGame_Duel_Unarmed_0",
+  "display": "Win once in an unarmed duel"
+ },
+ {
+  "key": 1002174,
+  "name": "Mission_MiniGame_Duel_Unarmed_1",
+  "display": "Have a win streak in unarmed duels"
+ },
+ {
+  "key": 1002845,
+  "name": "Mission_MiniGame_Duel_Unarmed_2",
+  "display": "Beat the champion"
+ },
+ {
+  "key": 4294966571,
+  "name": "Mission_MiniGame_Duel_0",
+  "display": "Win once in an all-out duel"
+ },
+ {
+  "key": 4294966570,
+  "name": "Mission_MiniGame_Duel_1",
+  "display": "Have a win streak in an all-out duel"
+ },
+ {
+  "key": 1002846,
+  "name": "Mission_MiniGame_Duel_2",
+  "display": "Beat the champion"
+ },
+ {
+  "key": 1002177,
+  "name": "Mission_MiniGame_Duel_Wrestling_0",
+  "display": "Win once in a wrestling match"
+ },
+ {
+  "key": 1002178,
+  "name": "Mission_MiniGame_Duel_Wrestling_1",
+  "display": "Have a win streak in wrestling"
+ },
+ {
+  "key": 1002847,
+  "name": "Mission_MiniGame_Duel_Wrestling_2",
+  "display": "Beat the champion"
+ },
+ {
+  "key": 1002180,
+  "name": "Mission_MiniGame_Duel_Spear_0",
+  "display": "Win once in a spearsmanship contest"
+ },
+ {
+  "key": 1002181,
+  "name": "Mission_MiniGame_Duel_Spear_1",
+  "display": "Have a win streak in the spearsmanship contest"
+ },
+ {
+  "key": 1002848,
+  "name": "Mission_MiniGame_Duel_Spear_2",
+  "display": "Beat the champion"
+ },
+ {
+  "key": 1002183,
+  "name": "Mission_MiniGame_Duel_MainWeapon_0",
+  "display": "Win once in the swordsmanship contest"
+ },
+ {
+  "key": 1002184,
+  "name": "Mission_MiniGame_Duel_MainWeapon_1",
+  "display": "Have a win streak in the swordsmanship contest"
+ },
+ {
+  "key": 1002849,
+  "name": "Mission_MiniGame_Duel_MainWeapon_2",
+  "display": "Beat the champion"
+ },
+ {
+  "key": 4294966569,
+  "name": "Mission_MiniGame_Race_0",
+  "display": "Win once in horse racing"
+ },
+ {
+  "key": 4294966568,
+  "name": "Mission_MiniGame_Race_1",
+  "display": "Have a win streak in horse racing"
+ },
+ {
+  "key": 1002850,
+  "name": "Mission_MiniGame_Race_2",
+  "display": "Beat the champion"
+ },
+ {
+  "key": 1002168,
+  "name": "Mission_MiniGame_RockPaperSci_0",
+  "display": "Win a game of Rock, Paper, Scissors"
+ },
+ {
+  "key": 1002812,
+  "name": "Mission_MiniGame_RockPaperSci_1",
+  "display": "Win in Rock, Paper, Scissors"
+ },
+ {
+  "key": 4294966567,
+  "name": "Mission_MiniGame_Seotda_0",
+  "display": "Win a Duo match"
+ },
+ {
+  "key": 4294966566,
+  "name": "Mission_MiniGame_Seotda_1",
+  "display": "Have a win streak in Duo"
+ },
+ {
+  "key": 4294966565,
+  "name": "Mission_MiniGame_Seotda_2",
+  "display": "Win against 1 opponent"
+ },
+ {
+  "key": 4294966564,
+  "name": "Mission_MiniGame_Seotda_3",
+  "display": "Win against 2 opponents"
+ },
+ {
+  "key": 1002851,
+  "name": "Mission_MiniGame_Seotda_4",
+  "display": "Win against 3 opponents"
+ },
+ {
+  "key": 1002187,
+  "name": "Mission_MiniGame_Variant_Seotda_0",
+  "display": "Win a game of Five-Card"
+ },
+ {
+  "key": 1002188,
+  "name": "Mission_MiniGame_Variant_Seotda_1",
+  "display": "Have a win streak in Five-Card"
+ },
+ {
+  "key": 1002263,
+  "name": "Mission_MiniGame_Variant_Seotda_2",
+  "display": "Win against 1 opponent"
+ },
+ {
+  "key": 1002264,
+  "name": "Mission_MiniGame_Variant_Seotda_3",
+  "display": "Win against 2 opponents"
+ },
+ {
+  "key": 1002852,
+  "name": "Mission_MiniGame_Variant_Seotda_4",
+  "display": "Win against 3 opponents"
+ },
+ {
   "key": 1003960,
   "name": "Mission_Legendanimal_Macaw_Parrot_0",
   "display": "Tame the Hyacinth Macaw"
@@ -18888,246 +19128,6 @@
   "key": 1003422,
   "name": "Challenge_SealedArtifact_ChallengeAndChange_IX_2",
   "display": "Use the sealed Abyss artifact"
- },
- {
-  "key": 4294966577,
-  "name": "Mission_MiniGame_ArrowShot_0",
-  "display": "Win once in the archery contest"
- },
- {
-  "key": 4294966576,
-  "name": "Mission_MiniGame_ArrowShot_1",
-  "display": "Have a win streak in the archery contest"
- },
- {
-  "key": 1002805,
-  "name": "Mission_MiniGame_ArrowShot_2",
-  "display": "Beat the champion"
- },
- {
-  "key": 1002165,
-  "name": "Mission_MiniGame_PistolShot_0",
-  "display": "Win once in the shooting contest"
- },
- {
-  "key": 1002166,
-  "name": "Mission_MiniGame_PistolShot_1",
-  "display": "Have a win streak in the shooting contest"
- },
- {
-  "key": 1002811,
-  "name": "Mission_MiniGame_PistolShot_2",
-  "display": "Beat the champion"
- },
- {
-  "key": 1003195,
-  "name": "Mission_MiniGame_Armwrest_Hernand_0",
-  "display": "Win an arm wrestling match"
- },
- {
-  "key": 1003196,
-  "name": "Mission_MiniGame_Armwrest_Hernand_1",
-  "display": "Have a win streak in arm wrestling"
- },
- {
-  "key": 1003197,
-  "name": "Mission_MiniGame_Armwrest_Hernand_2",
-  "display": "Beat the champion"
- },
- {
-  "key": 1003198,
-  "name": "Mission_MiniGame_Armwrest_Calphade_0",
-  "display": "Win an arm wrestling match"
- },
- {
-  "key": 1003199,
-  "name": "Mission_MiniGame_Armwrest_Calphade_1",
-  "display": "Have a win streak in arm wrestling"
- },
- {
-  "key": 1003200,
-  "name": "Mission_MiniGame_Armwrest_Calphade_2",
-  "display": "Beat the champion"
- },
- {
-  "key": 1003201,
-  "name": "Mission_MiniGame_Armwrest_Pailunese_0",
-  "display": "Win an arm wrestling match"
- },
- {
-  "key": 1003202,
-  "name": "Mission_MiniGame_Armwrest_Pailunese_1",
-  "display": "Have a win streak in arm wrestling"
- },
- {
-  "key": 1003203,
-  "name": "Mission_MiniGame_Armwrest_Pailunese_2",
-  "display": "Beat the champion"
- },
- {
-  "key": 1002170,
-  "name": "Mission_MiniGame_Handwrest_0",
-  "display": "Win an hand wrestling match"
- },
- {
-  "key": 1002171,
-  "name": "Mission_MiniGame_Handwrest_1",
-  "display": "Have a win streak in hand wrestling"
- },
- {
-  "key": 1002844,
-  "name": "Mission_MiniGame_Handwrest_2",
-  "display": "Beat the champion"
- },
- {
-  "key": 1002173,
-  "name": "Mission_MiniGame_Duel_Unarmed_0",
-  "display": "Win once in an unarmed duel"
- },
- {
-  "key": 1002174,
-  "name": "Mission_MiniGame_Duel_Unarmed_1",
-  "display": "Have a win streak in unarmed duels"
- },
- {
-  "key": 1002845,
-  "name": "Mission_MiniGame_Duel_Unarmed_2",
-  "display": "Beat the champion"
- },
- {
-  "key": 4294966571,
-  "name": "Mission_MiniGame_Duel_0",
-  "display": "Win once in an all-out duel"
- },
- {
-  "key": 4294966570,
-  "name": "Mission_MiniGame_Duel_1",
-  "display": "Have a win streak in an all-out duel"
- },
- {
-  "key": 1002846,
-  "name": "Mission_MiniGame_Duel_2",
-  "display": "Beat the champion"
- },
- {
-  "key": 1002177,
-  "name": "Mission_MiniGame_Duel_Wrestling_0",
-  "display": "Win once in a wrestling match"
- },
- {
-  "key": 1002178,
-  "name": "Mission_MiniGame_Duel_Wrestling_1",
-  "display": "Have a win streak in wrestling"
- },
- {
-  "key": 1002847,
-  "name": "Mission_MiniGame_Duel_Wrestling_2",
-  "display": "Beat the champion"
- },
- {
-  "key": 1002180,
-  "name": "Mission_MiniGame_Duel_Spear_0",
-  "display": "Win once in a spearsmanship contest"
- },
- {
-  "key": 1002181,
-  "name": "Mission_MiniGame_Duel_Spear_1",
-  "display": "Have a win streak in the spearsmanship contest"
- },
- {
-  "key": 1002848,
-  "name": "Mission_MiniGame_Duel_Spear_2",
-  "display": "Beat the champion"
- },
- {
-  "key": 1002183,
-  "name": "Mission_MiniGame_Duel_MainWeapon_0",
-  "display": "Win once in the swordsmanship contest"
- },
- {
-  "key": 1002184,
-  "name": "Mission_MiniGame_Duel_MainWeapon_1",
-  "display": "Have a win streak in the swordsmanship contest"
- },
- {
-  "key": 1002849,
-  "name": "Mission_MiniGame_Duel_MainWeapon_2",
-  "display": "Beat the champion"
- },
- {
-  "key": 4294966569,
-  "name": "Mission_MiniGame_Race_0",
-  "display": "Win once in horse racing"
- },
- {
-  "key": 4294966568,
-  "name": "Mission_MiniGame_Race_1",
-  "display": "Have a win streak in horse racing"
- },
- {
-  "key": 1002850,
-  "name": "Mission_MiniGame_Race_2",
-  "display": "Beat the champion"
- },
- {
-  "key": 1002168,
-  "name": "Mission_MiniGame_RockPaperSci_0",
-  "display": "Win a game of Rock, Paper, Scissors"
- },
- {
-  "key": 1002812,
-  "name": "Mission_MiniGame_RockPaperSci_1",
-  "display": "Win in Rock, Paper, Scissors"
- },
- {
-  "key": 4294966567,
-  "name": "Mission_MiniGame_Seotda_0",
-  "display": "Win a Duo match"
- },
- {
-  "key": 4294966566,
-  "name": "Mission_MiniGame_Seotda_1",
-  "display": "Have a win streak in Duo"
- },
- {
-  "key": 4294966565,
-  "name": "Mission_MiniGame_Seotda_2",
-  "display": "Win against 1 opponent"
- },
- {
-  "key": 4294966564,
-  "name": "Mission_MiniGame_Seotda_3",
-  "display": "Win against 2 opponents"
- },
- {
-  "key": 1002851,
-  "name": "Mission_MiniGame_Seotda_4",
-  "display": "Win against 3 opponents"
- },
- {
-  "key": 1002187,
-  "name": "Mission_MiniGame_Variant_Seotda_0",
-  "display": "Win a game of Five-Card"
- },
- {
-  "key": 1002188,
-  "name": "Mission_MiniGame_Variant_Seotda_1",
-  "display": "Have a win streak in Five-Card"
- },
- {
-  "key": 1002263,
-  "name": "Mission_MiniGame_Variant_Seotda_2",
-  "display": "Win against 1 opponent"
- },
- {
-  "key": 1002264,
-  "name": "Mission_MiniGame_Variant_Seotda_3",
-  "display": "Win against 2 opponents"
- },
- {
-  "key": 1002852,
-  "name": "Mission_MiniGame_Variant_Seotda_4",
-  "display": "Win against 3 opponents"
  },
  {
   "key": 4294966504,
@@ -34930,12 +34930,6 @@
   "dlc": true
  },
  {
-  "key": 1004818,
-  "name": "Mission_MiniGame_Ceelo",
-  "display": "[DLC] Three Eyes",
-  "dlc": true
- },
- {
   "key": 1004648,
   "name": "Mission_BossRush_Spearman",
   "display": "[DLC] Battlefield Piercers",
@@ -36463,36 +36457,6 @@
   "key": 1005319,
   "name": "Challenge_Management_VI_0",
   "display": "[DLC] Sell an item with at least 5 combination effects activated",
-  "dlc": true
- },
- {
-  "key": 1004819,
-  "name": "Mission_MiniGame_Ceelo_0",
-  "display": "[DLC] Win a round of Banker's Dice",
-  "dlc": true
- },
- {
-  "key": 1004820,
-  "name": "Mission_MiniGame_Ceelo_1",
-  "display": "[DLC] Win consecutive rounds of Banker's Dice",
-  "dlc": true
- },
- {
-  "key": 1004821,
-  "name": "Mission_MiniGame_Ceelo_2",
-  "display": "[DLC] Win against 1 opponent",
-  "dlc": true
- },
- {
-  "key": 1004822,
-  "name": "Mission_MiniGame_Ceelo_3",
-  "display": "[DLC] Win against 2 opponents",
-  "dlc": true
- },
- {
-  "key": 1004823,
-  "name": "Mission_MiniGame_Ceelo_4",
-  "display": "[DLC] Win against 3 opponents",
   "dlc": true
  },
  {
@@ -38347,6 +38311,42 @@
   "key": 1005333,
   "name": "GameplayVariable_Reward_PanokSeon_CraftRecipe_3",
   "display": "[DLC] Restore the Unfinished Ship Blueprints",
+  "dlc": true
+ },
+ {
+  "key": 1004818,
+  "name": "Mission_MiniGame_Ceelo",
+  "display": "[DLC] Three Eyes",
+  "dlc": true
+ },
+ {
+  "key": 1004819,
+  "name": "Mission_MiniGame_Ceelo_0",
+  "display": "[DLC] Win a round of Banker's Dice",
+  "dlc": true
+ },
+ {
+  "key": 1004820,
+  "name": "Mission_MiniGame_Ceelo_1",
+  "display": "[DLC] Win consecutive rounds of Banker's Dice",
+  "dlc": true
+ },
+ {
+  "key": 1004821,
+  "name": "Mission_MiniGame_Ceelo_2",
+  "display": "[DLC] Win against 1 opponent",
+  "dlc": true
+ },
+ {
+  "key": 1004822,
+  "name": "Mission_MiniGame_Ceelo_3",
+  "display": "[DLC] Win against 2 opponents",
+  "dlc": true
+ },
+ {
+  "key": 1004823,
+  "name": "Mission_MiniGame_Ceelo_4",
+  "display": "[DLC] Win against 3 opponents",
   "dlc": true
  },
  {

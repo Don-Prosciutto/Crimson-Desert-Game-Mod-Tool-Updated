@@ -28,7 +28,7 @@ log = logging.getLogger(__name__)
 
 # The game version the bundled parser was built for.
 # Raise this together with a parser update.
-PARSER_TARGET = "2.06.01"
+PARSER_TARGET = "2.07.00"
 
 
 def read_game_version(game_path: str) -> str | None:

@@ -24,10 +24,9 @@ RELEASES_URL = "https://github.com/Don-Prosciutto/Crimson-Desert-Game-Mod-Tool-U
 
 # Shown under "New in this version". Keep it to a few lines.
 WHATS_NEW = [
-    "Works with game 2.06.01",
-    "Lumen beam: the colour now reaches the core, beam size normal / x1.5 / x2",
-    "Edit items: copy data can replace or add up, with Undo last copy",
-    "Edit items: optional items from DMM mods, exports keep earlier edits (by SrJ)",
+    "Works with game 2.07.00 (new parser from dmm-parser)",
+    "Edit items: all items readable again, also those with the new 2.07 conditions",
+    "Wyvern fire breath and Lumen beam colour: rebuild your mods for 2.07",
 ]
 
 

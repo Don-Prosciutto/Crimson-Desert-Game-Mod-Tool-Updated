@@ -1,7 +1,7 @@
 """PAAC action chart (.paac) reader/writer - own implementation, CrimsonGameMods.
 
 Reads and writes every action chart of the game byte-exact (558 files checked,
-game 2.05.00 and 2.06.00, 559 files each; not commonactioninfo*.paac, which is another format). No Qt in here.
+game 2.05.00, 2.06.00 and 2.07.00, 559 files each; not commonactioninfo*.paac, which is another format). No Qt in here.
 
 Layout (little-endian):
   u32 node_count
@@ -77,8 +77,25 @@ def _u32(d, o): return struct.unpack_from('<I', d, o)[0]
 
 # Game 2.06.00 shortened the 40-byte block after the string lists to 18 bytes
 # and inserted three condition opcodes before AND/OR/NOT (651-653 -> 654-656).
-HEAD_LEN = {"2.06": 18, "2.05": 40}
-COND_OPS = {"2.06": (654, 655, 656), "2.05": (651, 652, 653)}   # AND, OR, NOT
+# Game 2.07.00 kept the file layout but moved the opcodes again: from 523 on
+# +1, AND/OR/NOT +2 (656-658). Same bytes, so 2.06 and 2.07 are told apart by
+# the opcodes the chart uses (see _cond_layout).
+HEAD_LEN = {"2.07": 18, "2.06": 18, "2.05": 40}
+COND_OPS = {"2.07": (656, 657, 658), "2.06": (654, 655, 656),
+            "2.05": (651, 652, 653)}   # AND, OR, NOT
+CURRENT = "2.07"
+
+
+def _cond_layout(p):
+    """2.07 or 2.06 for a chart with the short head: 657/658 only exist as
+    OR/NOT in 2.07, 654/655 only as AND/OR in 2.06. A chart that uses neither
+    gets the current game's numbering."""
+    ops = {struct.unpack_from('<I', p.D1, 4 * w)[0] for w in p.D2 if 4 * w + 4 <= len(p.D1)}
+    if ops & {657, 658}:
+        return "2.07"
+    if ops & {654, 655}:
+        return "2.06"
+    return CURRENT
 
 
 def _need(d, o, size):
@@ -87,18 +104,21 @@ def _need(d, o, size):
 
 
 def parse(d, layout=None):
-    """Read a .paac; p.layout is the game layout ("2.06" or "2.05"), p.cond_ops
-    the AND/OR/NOT opcodes of that layout. Without a layout the current game's
-    (2.06) is tried first; 2.05 only when the file does not fit it (all 559
-    charts of 2.06.00 read as 2.06, a few 2.05 files would also fit 2.06 - pass
+    """Read a .paac; p.layout is the game layout ("2.07", "2.06" or "2.05"), p.cond_ops
+    the AND/OR/NOT opcodes of that layout. Without a layout the short head
+    (2.06/2.07, told apart by the opcodes) is tried first; 2.05 only when the
+    file does not fit it (all 559 charts of 2.06.00 read as 2.06, a few 2.05
+    files would also fit the short head - pass
     layout="2.05" for old files)."""
     err = None
-    for lay in ((layout,) if layout else ("2.06", "2.05")):
+    for lay in ((layout,) if layout else (CURRENT, "2.05")):
         try:
             p = _parse(d, HEAD_LEN[lay])
         except (ValueError, IndexError, struct.error) as e:
             err = e
             continue
+        if layout is None and HEAD_LEN[lay] == 18:
+            lay = _cond_layout(p)
         p.layout = lay
         p.cond_ops = COND_OPS[lay]
         return p

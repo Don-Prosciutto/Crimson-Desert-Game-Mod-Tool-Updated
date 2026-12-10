@@ -43,26 +43,26 @@ log = logging.getLogger(__name__)
 _HEADER_EXTS = (".staticinfoheader", ".pabgh")
 _BODY_EXTS = (".staticinfobody", ".pabgb")
 
-# Tables that 9d9747c reads completely (no raw records) after the conversion
-# and writes back byte-identical, checked on game 2.06.00
-# (scripts/2.06.00/rundweg_test.py). Old record readers in the tool are only
-# allowed on these; the other tables have new or changed fields.
+# Tables that 9d9747c (the layout the old record readers know) reads
+# completely (no raw records) after the conversion and writes back
+# byte-identical. Checked on game 2.06.00 (scripts/2.06.00/rundweg_test.py) and
+# again on 2.07.00, which took out the tables with new fields or renumbered
+# conditions (iteminfo, inventory, houseinfo, gimmickgroupinfo, ...). Old record
+# readers in the tool are only allowed on these.
 VERIFIED_MAIN = frozenset({
     "actionrestrictionorderinfo", "aiactionattributeinfo", "aidialogstringinfo",
-    "aidialogtypeinfo", "aieventtableinfo", "aimemoryinfo", "aimovespeedinfo",
-    "autospawnfilterinfo", "bitmapposition", "breakableobjectinfo",
-    "categorygroupinfo", "categoryinfo", "characterchange", "charactergroupinfo",
-    "conditioninfo", "contentsphaseinfo", "crafttoolgroupinfo", "crafttoolinfo",
-    "detectinfo", "detectreactioninfo", "dialogvoiceinfo", "effectinfo",
-    "elementalmaterialinfo", "entitlementinfo", "equiptypeinfo", "factiongroup",
-    "factionnodespawninfo", "factionoperationgroupinfo", "factionrelationgroup",
-    "factionspawndatainfo", "factionwaypoint", "fieldlevelnametableinfo",
+    "aidialogtypeinfo", "aieventtableinfo", "aimemoryinfo", "autospawnfilterinfo",
+    "bitmapposition", "breakableobjectinfo", "categorygroupinfo", "categoryinfo",
+    "characterchange", "charactergroupinfo", "conditioninfo", "contentsphaseinfo",
+    "crafttoolgroupinfo", "crafttoolinfo", "detectinfo", "dialogvoiceinfo",
+    "effectinfo", "elementalmaterialinfo", "entitlementinfo", "equiptypeinfo",
+    "factiongroup", "factionnodespawninfo", "factionoperationgroupinfo",
+    "factionrelationgroup", "factionwaypoint", "fieldlevelnametableinfo",
     "fieldreviveinfo", "gameadvicegroupinfo", "gameadviceinfo", "gameeventhandler",
     "gameglobaleffectinfo", "gameplaytrigger", "gameplayvariableinfo", "gamestartinfo",
-    "gimmickeventtableinfo", "gimmickgateconnection", "gimmickgateinfo",
-    "gimmickgroupinfo", "gimmickinfo", "globalgameevent", "globalgameeventgroup",
-    "globalstagesequencerinfo", "houseinfo", "housingobjectgroupinfo", "inventory",
-    "itemgroupinfo", "iteminfo", "itemuseinfo", "jobinfo", "keymap",
+    "gimmickeventtableinfo", "gimmickgateconnection", "gimmickgateinfo", "gimmickinfo",
+    "globalgameevent", "globalgameeventgroup", "globalstagesequencerinfo",
+    "housingobjectgroupinfo", "itemgroupinfo", "itemuseinfo", "jobinfo", "keymap",
     "knowledgegroupinfo", "knowledgeinfo", "levelgimmicksceneobjectinfo",
     "localstringinfo", "materialblooddecalinfo", "materialmatchinfo",
     "materialrelationinfo", "mercenarygroupinfo", "mercenaryinfo",
@@ -70,28 +70,25 @@ VERIFIED_MAIN = frozenset({
     "partprefabdyetexturepalleteinfo", "patterndescriptioninfo", "personalityinfo",
     "platformachievementinfo", "questgaugeinfo", "questgroupinfo", "quickslotinfo",
     "quicktimeeventinfo", "regioninfo", "relationinfo", "reserveslot", "royalsupply",
-    "sequencerspawninfo", "skillgroupinfo", "skilltreegroupinfo", "skilltreeinfo",
-    "socketgroupinfo", "socketinfo", "specialmode", "stageinfo", "statchangeinfo",
-    "statusgroupinfo", "stringinfo", "sublevelinfo", "terrainregionnaviinfo",
-    "tribeinfo", "triggerregioninfo", "uifiltergroupinfo", "uisocialaction",
-    "uitalktreeinfo", "validscheduleaction", "vehicleinfo", "vibratepatterninfo",
-    "wantedinfo",
+    "skillgroupinfo", "skilltreegroupinfo", "skilltreeinfo", "socketgroupinfo",
+    "socketinfo", "specialmode", "stageinfo", "statchangeinfo", "statusgroupinfo",
+    "stringinfo", "sublevelinfo", "terrainregionnaviinfo", "tribeinfo",
+    "triggerregioninfo", "uifiltergroupinfo", "uisocialaction", "uitalktreeinfo",
+    "validscheduleaction", "vehicleinfo", "vibratepatterninfo", "wantedinfo",
 })
 VERIFIED_DLC = frozenset({
     "aidialogstringinfo", "bitmapposition", "charactergroupinfo", "conditioninfo",
-    "effectinfo", "entitlementinfo", "factiongroup", "factionmanagement",
-    "factionnodespawninfo", "factionspawndatainfo", "factionwaypoint",
-    "fieldreviveinfo", "gameadvicegroupinfo", "gameadviceinfo", "gameeventhandler",
-    "gameplaytrigger", "gameplayvariableinfo", "gimmickgroupinfo", "gimmickinfo",
-    "globalgameevent", "globalgameeventgroup", "globalstagesequencerinfo", "houseinfo",
-    "housingobjectgroupinfo", "inventory", "itemgroupinfo", "iteminfo", "itemuseinfo",
-    "knowledgegroupinfo", "knowledgeinfo", "localstringinfo", "managementbuffinfo",
-    "managementneedssynergyinfo", "materialmatchinfo", "multichangeinfo",
-    "npcactivitygroupinfo", "npcactivityinfo", "npcinfo", "npcnameinfo",
-    "patterndescriptioninfo", "platformachievementinfo", "questgaugeinfo",
-    "questgroupinfo", "regioninfo", "sequencerspawninfo", "skilltreeinfo",
-    "specialmode", "stageinfo", "statusgroupinfo", "statusinfo", "stringinfo",
-    "sublevelinfo", "uifiltergroupinfo", "vehicleinfo",
+    "effectinfo", "entitlementinfo", "factiongroup", "factionnodespawninfo",
+    "factionwaypoint", "fieldreviveinfo", "gameadvicegroupinfo", "gameadviceinfo",
+    "gameeventhandler", "gameplaytrigger", "gameplayvariableinfo", "gimmickinfo",
+    "globalgameevent", "globalgameeventgroup", "housingobjectgroupinfo",
+    "itemgroupinfo", "itemuseinfo", "knowledgegroupinfo", "knowledgeinfo",
+    "localstringinfo", "managementbuffinfo", "managementneedssynergyinfo",
+    "materialmatchinfo", "multichangeinfo", "npcactivitygroupinfo", "npcactivityinfo",
+    "npcinfo", "npcnameinfo", "patterndescriptioninfo", "platformachievementinfo",
+    "questgaugeinfo", "questgroupinfo", "regioninfo", "skilltreeinfo", "specialmode",
+    "stageinfo", "statusgroupinfo", "statusinfo", "stringinfo", "sublevelinfo",
+    "uifiltergroupinfo", "vehicleinfo",
 })
 
 _lock = threading.Lock()

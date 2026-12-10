@@ -23,7 +23,7 @@ an ASI, without speed changes and without whole tables:
   * Field JSON (vehicleinfo, characterinfo, interactioninfo): second seat, carry
     dead/bound people, NPC on the back seat.
 
-Game 2.05.00 and 2.06.00 (paac_format reads both layouts). No Qt in here.
+Game 2.05.00, 2.06.00 and 2.07.00 (paac_format reads all three layouts). No Qt in here.
 """
 
 from __future__ import annotations
@@ -131,7 +131,8 @@ def build_pab(vanilla: bytes, seat_up: float = SEAT_UP) -> bytes:
 # ─────────────────────────────────────────────────── action chart (.paac)
 TAG_WYVERN = lookup3("wyvern")          # 0xa9b3d781
 OP_KEY, OP_TAG = 234, 311     # AND/OR/NOT differ per game version: p.cond_ops
-PROJ_SPAWN_OFS = {"2.06": 244, "2.05": 240}   # u16 spawn index in a projectile event
+PROJ_SPAWN_OFS = {"2.07": 252, "2.06": 244, "2.05": 240}   # u16 spawn index in a projectile event
+# (2.07: the projectile event grew from 308 to 316 bytes, 8 bytes before the index)
 EV_PROJECTILE, EV_UPPER_ANIM, EV_DRAGON_VOICE = 0x07, 0x73, 0x4f
 
 REC_BREATH_STT = 0xc6b2f626      # record name hashes (stable ids)

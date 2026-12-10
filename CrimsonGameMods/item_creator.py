@@ -220,10 +220,15 @@ def append_items_to_iteminfo(
     """
     # Parse existing pabgh
     # The appended records carry their name in the body - the layout up to
-    # game 2.05. A 2.06 table (name in the index) stops here.
-    from table_index import legacy_index
-    entries: list[tuple[int, int]] = [(e.key, e.offset)
-                                      for e in legacy_index(vanilla_head).entries]
+    # game 2.05. A 2.06 table (name in the index) stops here. Only keys and
+    # offsets are used: records are appended whole (serialized by dmm_parser),
+    # so new fields in iteminfo (2.07) do not matter here.
+    from table_index import read_index, NEW, NewLayoutError
+    _idx = read_index(vanilla_head)
+    if _idx.layout == NEW:
+        raise NewLayoutError("iteminfo uses the game 2.06 layout; convert it "
+                             "first (table_compat)")
+    entries: list[tuple[int, int]] = [(e.key, e.offset) for e in _idx.entries]
 
     existing_keys = {k for k, _ in entries}
 

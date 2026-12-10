@@ -1540,6 +1540,31 @@
   "display": "New Power"
  },
  {
+  "key": 1000121,
+  "name": "Contents_MiniGame_PistolShot_Mission",
+  "display": "Shooting"
+ },
+ {
+  "key": 1000839,
+  "name": "Contents_MiniGame_Armwrest_Mission",
+  "display": "Test of Strength"
+ },
+ {
+  "key": 1000413,
+  "name": "Contents_MiniGame_Duel_Unarmed_Mission",
+  "display": "Duel"
+ },
+ {
+  "key": 1000286,
+  "name": "Contents_MiniGame_Race_Mission",
+  "display": "Racing"
+ },
+ {
+  "key": 1000296,
+  "name": "Contents_MiniGame_Seotda_Mission",
+  "display": "Mind Games"
+ },
+ {
   "key": 1000390,
   "name": "Challenge_LegendAnimal_II",
   "display": "Mysterious Animals"
@@ -1643,31 +1668,6 @@
   "key": 1000704,
   "name": "Challenge_SealedArtifact_ChallengeAndChange",
   "display": "Challenges and Changes"
- },
- {
-  "key": 1000121,
-  "name": "Contents_MiniGame_PistolShot_Mission",
-  "display": "Shooting"
- },
- {
-  "key": 1000839,
-  "name": "Contents_MiniGame_Armwrest_Mission",
-  "display": "Test of Strength"
- },
- {
-  "key": 1000413,
-  "name": "Contents_MiniGame_Duel_Unarmed_Mission",
-  "display": "Duel"
- },
- {
-  "key": 1000286,
-  "name": "Contents_MiniGame_Race_Mission",
-  "display": "Racing"
- },
- {
-  "key": 1000296,
-  "name": "Contents_MiniGame_Seotda_Mission",
-  "display": "Mind Games"
  },
  {
   "key": 1000060,
@@ -5988,6 +5988,11 @@
   "key": 1000966,
   "name": "Quest_Node_Ocean_Wanted",
   "display": "[DLC] Outlaws of the Ocean"
+ },
+ {
+  "key": 1001283,
+  "name": "Quest_Node_Ocean_Wanted_After",
+  "display": "[DLC] Outlaws of the Ocean Completion Schedule"
  },
  {
   "key": 1000901,
