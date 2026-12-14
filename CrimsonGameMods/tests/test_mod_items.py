@@ -201,6 +201,103 @@ class DiscoveryTest(unittest.TestCase):
         self.assertEqual(buffs[original_buff],9)
         self.assertEqual(buffs[999999],2)
 
+    def test_browser_table_contributes_only_its_changes_in_order(self):
+        early = [self.clone(), {"op":"set","key":self.donor["key"],"field":"max_endurance","new":123}]
+        self.package("early.json", early)
+        extra = deepcopy(self.donor)
+        extra.update(key=991102, string_key="New_Necklace")
+        edited = deepcopy(self.donor)
+        edited["max_stack_count"] = 85
+        table = self.root/"mods/late/files/iteminfo.pabgb"
+        table.parent.mkdir(parents=True)
+        table.write_bytes(bytes(native.serialize_iteminfo([edited, extra])))
+        self.package("final.json", [{"op":"set","key":991101,"field":"max_stack_count","new":44}])
+        self.config(["early.json","final.json"], ["early.json","browser:late","final.json"], folders=["late"])
+        config = (self.root/"config.json").read_bytes()
+        result = mod_items.load_items(self.body, str(self.root))
+        self.assertEqual(result.added_keys, {991101,991102})
+        bykey = {x["key"]:x for x in result.items}
+        self.assertEqual(bykey[self.donor["key"]]["max_endurance"], 123)
+        self.assertEqual(bykey[self.donor["key"]]["max_stack_count"], 85)
+        self.assertEqual(bykey[991101]["max_stack_count"], 44)
+        self.assertEqual(result.sources[991101].mods, ["early.json","final.json"])
+        self.assertEqual(result.sources[991102].creator, "late")
+        self.assertEqual(result.packages, ["early.json","late","final.json"])
+        self.assertEqual((self.root/"config.json").read_bytes(), config)
+
+
+    def test_selected_browser_variant_inherits_order_and_respects_switches(self):
+        active = "Bundle/Chosen"
+        self.package(active+"/items.field.json", [self.clone(991101)])
+        self.package(active+"/off.field.json", [self.clone(991102)])
+        self.package("Bundle/Other/items.field.json", [self.clone(991103)])
+        self.package(active+"/part.json", [self.clone(991104)])
+        part = self.root/"mods"/active/"part.json"
+        data = json.loads(part.read_text())
+        data["modinfo"] = {"dmm_always_on": True}
+        part.write_text(json.dumps(data))
+        self.package("later.json",[{"op":"set","key":991101,"field":"max_stack_count","new":77}])
+        self.config(["later.json"], ["browser:Bundle",active+"/off.field.json",active+"/part.json","later.json"],
+                    folders=[active])
+        result = mod_items.load_items(self.body,str(self.root))
+        self.assertEqual(result.added_keys, {991101,991104})
+        self.assertEqual(result.sources[991101].mods, [active+"/items.field.json","later.json"])
+        self.assertEqual(next(x for x in result.items if x["key"]==991101)["max_stack_count"],77)
+
+    def test_variant_explicitly_listed_does_not_bypass_disabled_indices(self):
+        self.package("chosen/items.field.json", [self.clone()])
+        self.config([{"fileName":"chosen/items.field.json","disabledIndices":[0]}],folders=["chosen"])
+        self.assertFalse(mod_items.load_items(self.body,str(self.root)).added_keys)
+
+    def test_keyed_clone_batch_matches_native_full_table(self):
+        other = deepcopy(self.donor)
+        other.update(key=991105, string_key="Unrelated")
+        data = self.body + bytes(native.serialize_iteminfo([other]))
+        ops = [self.clone(), {"op":"set","key":991101,"field":"max_stack_count","new":39}]
+        self.package("test.json",ops)
+        self.config(["test.json"])
+        result = mod_items.load_items(data, str(self.root))
+        self.assertEqual(result.body, bytes(native.apply_intents("iteminfo",data,None,ops)["body"]))
+
+
+    def test_later_match_uses_original_records_not_new_clones(self):
+        self.package("creator.json", [self.clone()])
+        self.package("bulk.json", [
+            {"op":"set","field":"max_stack_count","match":{"$and":[
+                {"string_key":{"$ncontains":"excluded"}},{"key":{"$nin":[11,12]}},
+                {"max_stack_count":{"$ne":22}}]},"new":99}])
+        self.config(["creator.json","bulk.json"])
+        result = mod_items.load_items(self.body,str(self.root))
+        lookup = {i['key']:i for i in result.items}
+        self.assertEqual(lookup[self.donor["key"]]["max_stack_count"],99)
+        self.assertEqual(lookup[991101]["max_stack_count"],self.donor["max_stack_count"])
+        self.assertFalse(result.notes)
+
+    def test_archive_manifest_excludes_unrelated_chart(self):
+        folder = self.root/"mods/chart"
+        folder.mkdir()
+        (folder/"manifest.json").write_text(json.dumps({"kind":"archive_override_mod",
+            "overrides":["actionchart/bin__/basic_lower.paac"],"file_count":1}))
+        (folder/"0.paz").write_bytes(b"unrelated")
+        (folder/"0.pamt").write_bytes(b"invalid")
+        self.config([],folders=["chart"])
+        result = mod_items.load_items(self.body,str(self.root))
+        self.assertFalse(result.notes)
+        self.assertFalse(result.added_keys)
+
+    def test_mirrored_dlc_edit_already_applied_to_shared_main_record(self):
+        dlc = deepcopy(self.donor)
+        dlc.update(key=991100,string_key="DLC_Record")
+        edit = {"op":"set","key":self.donor["key"],"field":"max_stack_count","new":73}
+        self.package("shared.json",[edit],extra_targets=[{"file":"iteminfo.dlc_01.pabgb","intents":[edit]}])
+        self.config(["shared.json"])
+        result = mod_items.load_items(self.body+bytes(native.serialize_iteminfo([dlc])),str(self.root),
+                                      dlc_tables={"iteminfo.dlc_01.pabgb":{991100}})
+        self.assertFalse(result.notes)
+        self.assertEqual(result.items[0]["max_stack_count"],73)
+        self.assertEqual(result.sources[self.donor["key"]].table,"iteminfo.pabgb")
+
+
 if __name__=="__main__":
     unittest.main(verbosity=2)
 

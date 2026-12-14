@@ -225,5 +225,17 @@ class CopyDataTest(unittest.TestCase):
                          [stat(100, 11), stat(103, 12), stat(101, 4), stat(102, 6)])
 
 
+    def test_noop_does_not_erase_last_undo(self):
+        self.copy(["Copy Stat Data", "Copy Stat Data", "Undo last copy"], target_rows=(1,), mode="replace")
+        self.assertEqual(self.target, self.target_original)
+
+    def test_undo_restores_dirty_and_dependencies(self):
+        self.tab._buff_copy_dependencies = {"earlier.json"}
+        self.tab._buff_mod_item_sources = {1:SimpleNamespace(mods=["donor.json"])}
+        self.copy(["Copy Stat Data", "Undo last copy"])
+        self.assertEqual(self.tab._buff_copy_dependencies, {"earlier.json"})
+        self.assertFalse(self.tab._buff_modified)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -192,5 +192,63 @@ class ModItemUITest(unittest.TestCase):
         self.assertEqual({x["key"] for x in native.parse_iteminfo_from_bytes(bytes(body))},
                          {self.donor["key"],991101})
 
+    def test_checkbox_does_first_extract_and_search(self):
+        self.tab._config.pop("itembuffs_read_dmm_items")
+        self.tab._buff_data = None
+        self.tab._buff_mod_discovery = None
+        self.tab._buff_rust_items = None
+        self.tab._buff_rust_lookup = {}
+        self.tab._buff_search.setText("custom_cloak")
+        self.tab._buff_mod_only.setChecked(True)
+        self.require_custom()
+        self.assertEqual(self.tab._buff_items_table.rowCount(), 1)
+        self.assertTrue(all(a.isChecked() for a in self.tab._dmm_items_actions))
+
+    def test_checkbox_preserves_draft_and_resets_to_new_baseline(self):
+        self.tab._config.pop("itembuffs_read_dmm_items")
+        self.tab._buff_extract_rust()
+        key = self.donor["key"]
+        self.tab._buff_rust_lookup[key]["max_stack_count"] = 92
+        self.tab._buff_copy_dependencies = {"donor.json"}
+        self.tab._buff_modified = True
+        self.tab._buff_search.setText("custom")
+        self.tab._buff_mod_only.setChecked(True)
+        self.require_custom()
+        self.assertEqual(self.tab._buff_items_table.rowCount(), 1)
+        self.assertEqual(self.tab._buff_rust_lookup[key]["max_stack_count"], 92)
+        self.assertTrue(self.tab._buff_modified)
+        self.assertEqual(self.tab._buff_copy_dependencies, {"donor.json"})
+        self.tab._buff_mod_only.setChecked(False)
+        self.require_custom()
+        self.tab._buff_remove_all()
+        self.assertEqual(self.tab._buff_rust_lookup[key]["max_stack_count"], self.donor["max_stack_count"])
+        self.require_custom()
+
+    def test_missing_dmm_is_visible_and_checkbox_retries(self):
+        self.tab._buff_extract_vanilla()
+        with patch("mod_items.locate_dmm", return_value=""):
+            self.tab._buff_mod_only.setChecked(True)
+        self.assertIn("DMM", self.tab._buff_status_label.text())
+        self.assertFalse(self.tab._buff_mod_only.isChecked())
+        self.tab._buff_mod_only.setChecked(True)
+        self.require_custom()
+
+    def test_bad_dmm_config_does_not_abort_base_extraction(self):
+        self.tab._buff_rust_lookup = {}
+        with patch("mod_items.locate_dmm", side_effect=ValueError("bad config")):
+            self.tab._buff_extract_rust()
+        self.assertIn(self.donor["key"],self.tab._buff_rust_lookup)
+        self.assertIn("bad config",self.tab._buff_status_label.text())
+
+
+    def test_checkbox_detects_changed_dmm_selection_after_previous_scan(self):
+        self.tab._buff_mod_only.setChecked(True)
+        self.tab._buff_mod_only.setChecked(False)
+        (self.root/"config.json").write_text(json.dumps({"modsPath":str(self.root/"mods"),"activeMods":[]}))
+        self.tab._buff_mod_only.setChecked(True)
+        self.assertEqual(self.tab._buff_items_table.rowCount(),0)
+        self.assertNotIn(991101, self.tab._buff_mod_added)
+
+
 if __name__=="__main__":
     unittest.main(verbosity=2)
