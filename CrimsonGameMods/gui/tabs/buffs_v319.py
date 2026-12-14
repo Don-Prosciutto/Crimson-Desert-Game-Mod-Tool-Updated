@@ -4479,29 +4479,8 @@ class ItemBuffsTab(QWidget):
             labels[it.item_key] = name
         return labels, variant
 
-    @perf_log.timed
-    def _buff_search_items(self) -> None:
-        if self._buff_data is None:
-            self._buff_extract_rust()
-            if self._buff_data is None:
-                return
-
-        query = self._buff_search.text().strip()
-        # Category filter (None = no constraint). Allows browsing a category
-        # without typing — useful for "show me all OneHandBow items".
-        category_filter = None
-        cat_combo = getattr(self, "_buff_category_filter", None)
-        if cat_combo is not None:
-            category_filter = cat_combo.currentData()
-
-        mods_only = bool(getattr(self, "_buff_mod_only", None) and self._buff_mod_only.isChecked())
-        if not query and category_filter is None and not mods_only:
-            QMessageBox.information(
-                self, "No Search Term",
-                "Enter an item name or pick a category to filter by.",
-            )
-            return
-
+    def _buff_matching_items(self, query, category_filter, mods_only):
+        """Search the loaded records without changing the editor selection."""
         q = query.lower()
         results = []
         for item in self._buff_items:
@@ -4526,7 +4505,32 @@ class ItemBuffsTab(QWidget):
                 if cat != category_filter:
                     continue
             results.append(item)
+        return results
 
+    @perf_log.timed
+    def _buff_search_items(self) -> None:
+        if self._buff_data is None:
+            self._buff_extract_rust()
+            if self._buff_data is None:
+                return
+
+        query = self._buff_search.text().strip()
+        # Category filter (None = no constraint). Allows browsing a category
+        # without typing — useful for "show me all OneHandBow items".
+        category_filter = None
+        cat_combo = getattr(self, "_buff_category_filter", None)
+        if cat_combo is not None:
+            category_filter = cat_combo.currentData()
+
+        mods_only = bool(getattr(self, "_buff_mod_only", None) and self._buff_mod_only.isChecked())
+        if not query and category_filter is None and not mods_only:
+            QMessageBox.information(
+                self, "No Search Term",
+                "Enter an item name or pick a category to filter by.",
+            )
+            return
+
+        results = self._buff_matching_items(query, category_filter, mods_only)
         table = self._buff_items_table
         table.setSortingEnabled(False)
         table.setRowCount(len(results))
@@ -13802,6 +13806,8 @@ class ItemBuffsTab(QWidget):
             reset_action = menu.addAction("Reset item to vanilla...")
 
         action = menu.exec(self._buff_items_table.viewport().mapToGlobal(pos))
+        if action is None:
+            return
         if action == fav_action:
             call_fav()
         elif rust_info is not None and self._index is not None:
@@ -13822,6 +13828,9 @@ class ItemBuffsTab(QWidget):
             elif action == dump_action:
                 self._dump_item_info(rust_info)
             elif action == copy_action:
+                # A context click need not select the row. Pin both the stats
+                # panel and the copy operation to the item under the pointer.
+                self._buff_items_table.selectRow(name_cell.row())
                 self._open_item_copy_dialog(rust_info)
             elif action == reset_action:
                 self._reset_item_to_vanilla(rust_info["key"])
@@ -13901,88 +13910,144 @@ class ItemBuffsTab(QWidget):
 
     def _open_item_copy_dialog(self, rust_info: dict) -> None:
         from copy import deepcopy
-        from PySide6.QtWidgets import QAbstractItemView
-        current_item = self._buff_current_item
-        display_name = lambda i: self._name_db.get_name(i.item_key) if hasattr(self, '_name_db') else i.name
+        from PySide6.QtWidgets import QAbstractItemView, QTableView
+        from gui.stat_rows import install as style_stats
 
-        search = self._buff_search
-        bit = self._buff_items_table
-        bst = self._buff_stats_table
+        donor_key = rust_info["key"]
+        editor = self._buff_items_table
+        if getattr(self._buff_current_item, "item_key", None) != donor_key:
+            # Selection signals may have been blocked or the same row may
+            # already be highlighted after a search cleared the stats panel.
+            for row in range(editor.rowCount()):
+                cell = editor.item(row, 1)
+                if cell and getattr(cell.data(Qt.UserRole), "item_key", None) == donor_key:
+                    editor.selectRow(row)
+                    if getattr(self._buff_current_item, "item_key", None) != donor_key:
+                        self._buff_item_selected()
+                    break
+        if (getattr(self._buff_current_item, "item_key", None) != donor_key
+                or self._buff_rust_lookup.get(donor_key) is not rust_info):
+            QMessageBox.warning(self, "Copy Item Data", "The source item changed. Select it again.")
+            return
 
-        def set_item():
-            self._buff_current_item = current_item
-            self._buff_refresh_stats()
+        def display_name(item):
+            name = getattr(self, "_buff_mod_names", {}).get(item.item_key)
+            if not name and self._name_db is not None:
+                name = self._name_db.get_name(item.item_key)
+            return item.name if not name or name.startswith("Unknown") else name
 
-        def refresh():
-            return (
-                list(map(lambda row: bst.item(row.row(), 0).data(Qt.UserRole + 1), bst.selectionModel().selectedRows())),
-                {item.item_key: item for item in map(lambda row: bit.item(row.row(), 1).data(Qt.UserRole), bit.selectionModel().selectedRows())}
-            )
-
-        search_parent = search.parentWidget()
-        search_parent_layout = search_parent.layout()
-        search_idx = search_parent_layout.indexOf(search)
-        search.returnPressed.connect(set_item)
-        search_parent.setVisible(False)
-
-        bit_parent = bit.parentWidget()
-        bit_parent_layout = bit_parent.layout()
-        bit_idx = bit_parent_layout.indexOf(bit)
-        bit_sm = bit.selectionMode()
-        bit.clearSelection()
-        bit.setSelectionMode(QAbstractItemView.SelectionMode.MultiSelection)
-        bit.selectionModel().selectionChanged.disconnect(self._buff_item_selected)
-        bit.customContextMenuRequested.disconnect(self._buff_items_context_menu)
-        bit_parent.setVisible(False)
-
-        bst_parent = bst.parentWidget()
-        bst_parent_layout = bst_parent.layout()
-        bst_idx = bst_parent_layout.indexOf(bst)
-        bst_sm = bst.selectionMode()
-        bst.clearSelection()
-        bst.setSelectionMode(QAbstractItemView.SelectionMode.MultiSelection)
-        bst.customContextMenuRequested.disconnect(self._buff_stats_context_menu)
-        bst_parent.setVisible(False)
-
-        def cleanup():
-            search_parent_layout.insertWidget(search_idx, search)
-            search.returnPressed.disconnect(set_item)
-            search_parent.setVisible(True)
-            bit.setSelectionMode(bit_sm)
-            bit.selectionModel().selectionChanged.connect(self._buff_item_selected)
-            bit.customContextMenuRequested.connect(self._buff_items_context_menu)
-            bit_parent_layout.insertWidget(bit_idx, bit)
-            bit_parent.setVisible(True)
-            bst.setSelectionMode(bst_sm)
-            bst.customContextMenuRequested.connect(self._buff_stats_context_menu)
-            bst_parent_layout.insertWidget(bst_idx, bst)
-            bst_parent.setVisible(True)
-            self._rebuild_index()
-
-        selected_items: dict = {}
-        selected_items_view = QListWidget()
-        selected_items_view.setMaximumHeight(120)
-        def reload_selected():
-            selected_items_view.clear()
-            self._buff_items_table.clearSelection()
-            selected_items_view.addItems(
-                map(lambda i: f"{display_name(i)} (ID: {i.item_key})",
-                    [i for i in selected_items.values() if i.item_key != self._buff_current_item.item_key]))
-
+        donor_name = display_name(self._buff_current_item)
         dlg = QDialog(self)
         dlg.setWindowTitle("Copy Item Data")
-        dlg.setMinimumHeight(750)
+        dlg.resize(1060, 730)
         root_layout = QVBoxLayout(dlg)
-        splitter = QSplitter(Qt.Orientation.Horizontal)
-        top_bar_wrap = QWidget()
-        top_bar = QHBoxLayout(top_bar_wrap)
-        bottom_bar_wrap = QWidget()
-        bottom_bar = QHBoxLayout(bottom_bar_wrap)
+        label = QLabel(f"Copying from {donor_name} (ID: {donor_key})")
+        label.setTextFormat(Qt.PlainText)
+        root_layout.addWidget(label)
 
+        # The editor retains ownership of every control, its connections and
+        # its original selection. The donor view shares only the read-only data.
+        donor_view = QTableView(dlg)
+        donor_view.setObjectName("copyStats")
+        donor_view.setModel(self._buff_stats_table.model())
+        style_stats(donor_view)
+        donor_view.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        targets_table = QTableWidget(0, 3, dlg)
+        targets_table.setObjectName("copyTargets")
+        targets_table.setHorizontalHeaderLabels(["ID", "Destination item", "Tier"])
+        targets_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
+        targets_table.horizontalHeader().setSortIndicator(-1, Qt.AscendingOrder)
+        targets_table.verticalHeader().setVisible(False)
+        targets_table.verticalHeader().setDefaultSectionSize(30)
+        targets_table.setShowGrid(False)
+        for view in (donor_view, targets_table):
+            view.setSelectionBehavior(QAbstractItemView.SelectRows)
+            view.setSelectionMode(QAbstractItemView.MultiSelection)
+            view.setEditTriggers(QAbstractItemView.NoEditTriggers)
+
+        search = QLineEdit(self._buff_search.text(), dlg)
+        search.setObjectName("copySearch")
+        search.setPlaceholderText("Search destinations by name or item ID")
+        search_btn = QPushButton("Search")
         add_btn = QPushButton("Add Selected")
-        add_btn.clicked.connect(lambda: [selected_items.update(refresh()[1]), reload_selected()])
         remove_btn = QPushButton("Remove Selected")
-        remove_btn.clicked.connect(lambda: [[selected_items.pop(k, None) for k in refresh()[1].keys()], reload_selected()])
+        top_bar = QHBoxLayout()
+        top_bar.addWidget(search, 1)
+        for button in (search_btn, add_btn, remove_btn):
+            top_bar.addWidget(button)
+        root_layout.addLayout(top_bar)
+        splitter = QSplitter(Qt.Horizontal, dlg)
+        splitter.addWidget(donor_view)
+        splitter.addWidget(targets_table)
+        root_layout.addWidget(splitter, 1)
+
+        selected_items = {}
+        selected_items_view = QListWidget(dlg)
+        selected_items_view.setMaximumHeight(120)
+        selected_items_view.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        root_layout.addWidget(selected_items_view)
+
+        def show_targets(items):
+            labels, _ = self._buff_display_labels(items)
+            targets_table.setSortingEnabled(False)
+            targets_table.clearSelection()
+            targets_table.setRowCount(len(items))
+            tiers = ("-", "Common", "Uncommon", "Rare", "Epic", "Legendary")
+            for row, item in enumerate(items):
+                key = item.item_key
+                title = labels[key] + ("  [DLC]" if key in _DLC_ONLY_KEYS else "")
+                name = QTableWidgetItem(title)
+                name.setData(Qt.UserRole, item)
+                name.setToolTip(item.name + self._buff_mod_source_tip(key))
+                if self._buff_icons_enabled and self._icon_cache is not None:
+                    self._buff_icon_into(name, key)
+                tier = self._buff_rust_lookup.get(key, {}).get("item_tier", 0) or 0
+                cells = (QTableWidgetItem(str(key)), name,
+                         QTableWidgetItem(tiers[tier] if tier in range(len(tiers)) else str(tier)))
+                for col, cell in enumerate(cells):
+                    if key == donor_key:
+                        cell.setFlags(cell.flags() & ~Qt.ItemIsSelectable)
+                    targets_table.setItem(row, col, cell)
+            targets_table.setSortingEnabled(True)
+
+        def search_targets():
+            query = search.text().strip()
+            category = self._buff_category_filter.currentData()
+            mods_only = self._buff_mod_only.isChecked()
+            if not query and category is None and not mods_only:
+                show_targets(initial)
+                return
+            show_targets(self._buff_matching_items(query, category, mods_only))
+
+        def selected_targets():
+            return {item.item_key: item for index in targets_table.selectionModel().selectedRows(1)
+                    if (item := index.data(Qt.UserRole)) is not None and item.item_key != donor_key}
+
+        def reload_selected():
+            selected_items_view.clear()
+            targets_table.clearSelection()
+            for key, item in selected_items.items():
+                row = QListWidgetItem(f"{display_name(item)} (ID: {key})")
+                row.setData(Qt.UserRole, key)
+                selected_items_view.addItem(row)
+
+        def add_selected():
+            selected_items.update(selected_targets())
+            reload_selected()
+
+        def remove_selected():
+            keys = {row.data(Qt.UserRole) for row in selected_items_view.selectedItems()}
+            for key in keys or selected_targets():
+                selected_items.pop(key, None)
+            reload_selected()
+
+        initial = [cell.data(Qt.UserRole) for row in range(editor.rowCount())
+                   if (cell := editor.item(row, 1)) and cell.data(Qt.UserRole) is not None]
+        show_targets(initial)
+        search.returnPressed.connect(search_targets)
+        search_btn.clicked.connect(search_targets)
+        add_btn.clicked.connect(add_selected)
+        remove_btn.clicked.connect(remove_selected)
 
         stat_fields = ("max_stat_list", "regen_stat_list", "stat_list_static",
                        "stat_list_static_level")
@@ -14033,9 +14098,10 @@ class ItemBuffsTab(QWidget):
 
         # Snapshots belong to this modal dialog and its live destination dicts.
         undo_state = None
+        copied = False
 
         def copy_data(donor, copy_type):
-            nonlocal undo_state
+            nonlocal undo_state, copied
             targets = [self._buff_rust_lookup[key] for key in selected_items
                        if key != donor["key"] and key in self._buff_rust_lookup]
             if not targets:
@@ -14043,7 +14109,8 @@ class ItemBuffsTab(QWidget):
                 return
 
             selected = copy_type == "selected"
-            rows = [row for row in refresh()[0] if row] if selected else []
+            rows = [data for index in donor_view.selectionModel().selectedRows()
+                    if (data := index.data(Qt.UserRole + 1))] if selected else []
             socket_ids = [row[1] for row in rows if row[0] == "socket"]
             add_mode = mode_box.currentData() == "add"
             if selected or copy_type in ("stats", "buffs", "passives"):
@@ -14176,13 +14243,13 @@ class ItemBuffsTab(QWidget):
                 original.update(updated)
             changed = len(pending)
             if changed:
+                copied = True
                 donor_source = getattr(self, "_buff_mod_item_sources", {}).get(donor["key"])
                 if donor_source:
                     dependencies = getattr(self, "_buff_copy_dependencies", set())
                     dependencies.update(donor_source.mods)
                     self._buff_copy_dependencies = dependencies
                 self._buff_modified = True
-                self._buff_refresh_stats()
                 QMessageBox.information(dlg, "Copy Successful", f"Item data updated for {changed} item(s).")
             else:
                 QMessageBox.information(dlg, "Copy Item Data", "No destination items changed.")
@@ -14221,36 +14288,24 @@ class ItemBuffsTab(QWidget):
                 original.update(before)
             undo_state = None
             undo_btn.setEnabled(False)
-            self._buff_refresh_stats()
             QMessageBox.information(dlg, "Undo last copy",
                                     f"Restored {len(saved)} item(s) to before the last copy.")
         undo_btn.clicked.connect(undo_copy)
 
-        top_bar.addWidget(self._buff_search)
-        top_bar.addWidget(add_btn)
-        top_bar.addWidget(remove_btn)
-        bottom_bar.addWidget(selected_btn)
-        bottom_bar.addWidget(gimmick_btn)
-        bottom_bar.addWidget(sockets_btn)
-        bottom_bar.addWidget(passive_btn)
-        bottom_bar.addWidget(stat_btn)
-        bottom_bar.addWidget(buff_btn)
-        bottom_bar.addWidget(raw_btn)
-        bottom_bar.addWidget(mode_box)
-        bottom_bar.addWidget(undo_btn)
-
-        splitter.addWidget(self._buff_stats_table)
-        splitter.addWidget(self._buff_items_table)
-        label = QLabel(f"Copying from {display_name(current_item)} to target items:")
-
-        root_layout.addWidget(top_bar_wrap)
-        root_layout.addWidget(splitter, 1)
-        root_layout.addWidget(label)
-        root_layout.addWidget(selected_items_view)
-        root_layout.addWidget(bottom_bar_wrap)
-
-        dlg.exec()
-        cleanup()
+        actions = QGridLayout()
+        for index, button in enumerate((selected_btn, stat_btn, buff_btn, passive_btn,
+                                        sockets_btn, gimmick_btn, raw_btn, undo_btn)):
+            actions.addWidget(button, index // 4, index % 4)
+        root_layout.addWidget(mode_box)
+        root_layout.addLayout(actions)
+        for button in dlg.findChildren(QPushButton):
+            button.setAutoDefault(False)
+        try:
+            dlg.exec()
+        finally:
+            dlg.deleteLater()
+            if copied:
+                self._rebuild_index()
 
     def _add_to_favorites(self, item) -> None:
         self._buff_status_label.setText(f"{item.name}({item.item_key}) added to favorites.")
