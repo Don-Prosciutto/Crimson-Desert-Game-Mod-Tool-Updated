@@ -32280,5 +32280,35 @@
   "name": "Knowledge_NatureCreature_BranchBird",
   "display_name": "[DLC] Branch Bird",
   "dlc": true
+ },
+ {
+  "key": 1007031,
+  "name": "Knowledge_Krix",
+  "display_name": "[DLC] Krix",
+  "dlc": true
+ },
+ {
+  "key": 1007032,
+  "name": "Knowledge_Drak",
+  "display_name": "[DLC] Draque",
+  "dlc": true
+ },
+ {
+  "key": 1007033,
+  "name": "Knowledge_Tork",
+  "display_name": "[DLC] Torque",
+  "dlc": true
+ },
+ {
+  "key": 1007034,
+  "name": "Knowledge_Mork",
+  "display_name": "[DLC] Morque",
+  "dlc": true
+ },
+ {
+  "key": 1007035,
+  "name": "Knowledge_Rix",
+  "display_name": "[DLC] Rix",
+  "dlc": true
  }
 ]

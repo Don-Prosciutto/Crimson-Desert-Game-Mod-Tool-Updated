@@ -2,7 +2,7 @@
 
 **Since tool version 2.6.3 there are none.** The parser bundled in CrimsonGameMods/dmm_parser and
 CrimsonSaveEditor/dmm_parser is the official upstream build of dmm-parser
-(https://github.com/exodiaprivate-eng/dmm-parser), commit 809d830 (game 2.07.00): `dmm_parser.pyd` is the
+(https://github.com/exodiaprivate-eng/dmm-parser), commit c53b4d4 (game 2.07.03): `dmm_parser.pyd` is the
 file shipped in that repository, unchanged. See `UPSTREAM_COMMIT.txt` next to the binaries.
 
 The package's `__init__.py` has tool-side wrappers (open source, in this repository): archive names since

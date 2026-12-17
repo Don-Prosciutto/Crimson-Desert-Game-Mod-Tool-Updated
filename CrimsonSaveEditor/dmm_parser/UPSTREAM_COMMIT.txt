@@ -1,4 +1,4 @@
-809d8303b97d89ecb6691229475cdc18e348bb11  2026-12-10  "Merge AerowynX into main: game 2.07.00 tables, rebuilt .pyd"
+c53b4d4  2026-12-17  "Merge AerowynX into main: game 2.07.03 tables (inventory, factionnode)"
 Official upstream build: dmm_parser.pyd is the one shipped in the dmm-parser repository (unchanged).
 dmm_parser.abi3.so (Linux, development only) is built from the same commit without changes.
 Game 2.06 tables: the parser reads the 2.05 layout; table_compat.py (CrimsonGameMods) converts with the

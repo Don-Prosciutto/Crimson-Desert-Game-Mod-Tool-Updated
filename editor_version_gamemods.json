@@ -1,5 +1,5 @@
 {
-  "version": "2.6.8",
-  "url": "https://github.com/Don-Prosciutto/Crimson-Desert-Game-Mod-Tool-Updated/releases/download/v2.6.8/CrimsonGameMods.exe",
-  "notes": "For game 2.07.00. New parser for 2.07; Edit items reads the items with the new 2.07 conditions; Wyvern fire breath and Lumen beam colour work again - rebuild those mods in the tool."
+  "version": "2.6.9",
+  "url": "https://github.com/Don-Prosciutto/Crimson-Desert-Game-Mod-Tool-Updated/releases/download/v2.6.9/CrimsonGameMods.exe",
+  "notes": "For game 2.07.03. Bag space works again (2.07.03 changed the inventory table); Winter Festival items in the item list."
 }

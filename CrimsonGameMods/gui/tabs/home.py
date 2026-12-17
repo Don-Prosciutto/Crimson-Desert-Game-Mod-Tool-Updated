@@ -24,9 +24,9 @@ RELEASES_URL = "https://github.com/Don-Prosciutto/Crimson-Desert-Game-Mod-Tool-U
 
 # Shown under "New in this version". Keep it to a few lines.
 WHATS_NEW = [
-    "Works with game 2.07.00 (new parser from dmm-parser)",
-    "Edit items: all items readable again, also those with the new 2.07 conditions",
-    "Wyvern fire breath and Lumen beam colour: rebuild your mods for 2.07",
+    "Works with game 2.07.03",
+    "Bag space: all inventories readable and editable again (2.07.03 changed the table)",
+    "Item list: the new Winter Festival items",
 ]
 
 

@@ -1,5 +1,5 @@
 {
-  "version": 11,
+  "version": 12,
   "items": [
     {
       "itemKey": 1,
@@ -55013,6 +55013,42 @@
       "category": "Misc"
     },
     {
+      "itemKey": 1007081,
+      "name": "Drifting Cargo Box",
+      "internalName": "Item_BlackMarket_Ocean_SmuggleBox",
+      "category": "DLC"
+    },
+    {
+      "itemKey": 1007082,
+      "name": "Cozy Winter Festival Tree",
+      "internalName": "item_mo_00_prp_christmastree_000_0001",
+      "category": "Misc"
+    },
+    {
+      "itemKey": 1007083,
+      "name": "Dazzling Winter Festival Tree",
+      "internalName": "item_mo_00_prp_christmastree_001_0001",
+      "category": "Misc"
+    },
+    {
+      "itemKey": 1007084,
+      "name": "Cozy Winter Festival Gift",
+      "internalName": "item_mo_00_prp_giftbox_set_000_0001",
+      "category": "Misc"
+    },
+    {
+      "itemKey": 1007085,
+      "name": "Generous Winter Festival Gifts",
+      "internalName": "item_mo_00_prp_giftbox_set_000_0002",
+      "category": "Misc"
+    },
+    {
+      "itemKey": 1007086,
+      "name": "Lavish Winter Festival Gifts",
+      "internalName": "item_mo_00_prp_giftbox_set_000_0003",
+      "category": "Misc"
+    },
+    {
       "itemKey": 1163002,
       "name": "Hernandian Attire",
       "internalName": "Optionary_Hernand_Party_Cloth",
@@ -58751,5 +58787,5 @@
       "maxStack": 1
     }
   ],
-  "gameVersion": "2.07.00"
+  "gameVersion": "2.07.03"
 }
