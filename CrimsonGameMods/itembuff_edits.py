@@ -9,6 +9,8 @@ from copy import deepcopy
 from dataclasses import dataclass
 import hashlib
 import json
+import os
+from tempfile import NamedTemporaryFile
 from pathlib import Path
 import re
 
@@ -213,9 +215,24 @@ def merge_intents(earlier: list[dict], later: list[dict]) -> list[dict]:
     return [deepcopy(x) for x in earlier if _identity(x) not in replaced] + deepcopy(later)
 
 
-def compose_export(previous: dict | None, current: dict, output_name: str, items: list[dict]) -> dict:
-    """Replace one CGM output with all its prior edits plus current editor edits."""
-    old = previous or {}
+def merge_refreshed_edits(explicit: list[dict], diffs: list[dict]) -> list[dict]:
+    """Explicit values were just refreshed from the same items as the diff.
+
+    A refreshed object or list already includes its edited descendants. Keep
+    ordered parent/child operations from older files intact in merge_intents.
+    """
+    fields = {(i["key"], i["field"]) for i in explicit}
+    def covered(intent):
+        path = intent.get("field", "")
+        return any((intent.get("key"), path[:m.start()]) in fields
+                   for m in re.finditer(r"[.\[]", path))
+    return merge_intents(explicit, [i for i in diffs if not covered(i)])
+
+
+def compose_export(previous: dict | None, current: dict, output_name: str, items: list[dict],
+                   *, keep_previous: bool = True) -> dict:
+    """Keep the output's version history even when replacing all prior edits."""
+    old = (previous or {}) if keep_previous else {}
     result = deepcopy(current)
     targets = []
     for target in old.get("targets", []):
@@ -236,8 +253,8 @@ def compose_export(previous: dict | None, current: dict, output_name: str, items
         info["cgm_source_mods"] = sources
     else:
         info.pop("cgm_source_mods", None)
-    version = str(old.get("modinfo", {}).get("version", ""))
     if previous:
+        version = str(previous.get("modinfo", {}).get("version", ""))
         parts = version.split(".")
         if all(x.isdigit() for x in parts) and 1 <= len(parts) <= 3:
             numbers = [int(x) for x in parts] + [0] * (3 - len(parts))
@@ -262,3 +279,39 @@ def is_cgm_export(doc: dict) -> bool:
     author = str(info.get("author", "")).lower()
     return doc.get("format") in (3, "3") and (
         bool(info.get("cgm_generator_version")) or ("crimsongamemods" in author and "itembuffs" in author))
+
+
+def write_export(destination: Path, document: dict, previous_bytes: bytes | None) -> Path | None:
+    """Back up exact prior contents before atomically committing a new export."""
+    def current_bytes():
+        try:
+            return destination.read_bytes()
+        except FileNotFoundError:
+            return None
+
+    def stage(path, data):
+        with NamedTemporaryFile(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp", delete=False) as f:
+            temp = Path(f.name)
+            staged.append(temp)
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        return temp
+
+    staged = []
+    try:
+        encoded = json.dumps(document, indent=2, ensure_ascii=False, default=str).encode("utf-8")
+        candidate = stage(destination, encoded)
+        if current_bytes() != previous_bytes:
+            raise OSError("The export changed while the dialog was open. Choose the file again.")
+        backup = None
+        if previous_bytes is not None:
+            backup = destination.with_name(destination.name + ".bak")
+            os.replace(stage(backup, previous_bytes), backup)
+            if current_bytes() != previous_bytes:
+                raise OSError("The export changed during backup. Choose the file again.")
+        os.replace(candidate, destination)
+        return backup
+    finally:
+        for path in staged:
+            path.unlink(missing_ok=True)

@@ -122,7 +122,8 @@ class ModItemUITest(unittest.TestCase):
         before=deepcopy(self.tab._buff_rust_lookup[991101])
         def drive(dlg):
             buttons={b.text():b for b in dlg.findChildren(QPushButton)}
-            self.tab._buff_items_table.selectRow(0)
+            from PySide6.QtWidgets import QTableWidget
+            dlg.findChild(QTableWidget, "copyTargets").selectRow(0)
             buttons["Add Selected"].click()
             from PySide6.QtWidgets import QComboBox
             for combo in dlg.findChildren(QComboBox):
@@ -191,6 +192,173 @@ class ModItemUITest(unittest.TestCase):
             body=self.tab._rebuild_full_iteminfo()
         self.assertEqual({x["key"] for x in native.parse_iteminfo_from_bytes(bytes(body))},
                          {self.donor["key"],991101})
+
+    def test_checkbox_does_first_extract_and_search(self):
+        self.tab._config.pop("itembuffs_read_dmm_items")
+        self.tab._buff_data = None
+        self.tab._buff_mod_discovery = None
+        self.tab._buff_rust_items = None
+        self.tab._buff_rust_lookup = {}
+        self.tab._buff_search.setText("custom_cloak")
+        self.tab._buff_mod_only.setChecked(True)
+        self.require_custom()
+        self.assertEqual(self.tab._buff_items_table.rowCount(), 1)
+        self.assertTrue(all(a.isChecked() for a in self.tab._dmm_items_actions))
+
+    def test_checkbox_preserves_draft_and_resets_to_new_baseline(self):
+        self.tab._config.pop("itembuffs_read_dmm_items")
+        self.tab._buff_extract_rust()
+        key = self.donor["key"]
+        self.tab._buff_rust_lookup[key]["max_stack_count"] = 92
+        self.tab._buff_copy_dependencies = {"donor.json"}
+        self.tab._buff_modified = True
+        self.tab._buff_search.setText("custom")
+        self.tab._buff_mod_only.setChecked(True)
+        self.require_custom()
+        self.assertEqual(self.tab._buff_items_table.rowCount(), 1)
+        self.assertEqual(self.tab._buff_rust_lookup[key]["max_stack_count"], 92)
+        self.assertTrue(self.tab._buff_modified)
+        self.assertEqual(self.tab._buff_copy_dependencies, {"donor.json"})
+        self.tab._buff_mod_only.setChecked(False)
+        self.require_custom()
+        self.tab._buff_remove_all()
+        self.assertEqual(self.tab._buff_rust_lookup[key]["max_stack_count"], self.donor["max_stack_count"])
+        self.require_custom()
+
+    def test_missing_dmm_is_visible_and_checkbox_retries(self):
+        self.tab._buff_extract_vanilla()
+        with patch("mod_items.locate_dmm", return_value=""):
+            self.tab._buff_mod_only.setChecked(True)
+        self.assertIn("DMM", self.tab._buff_status_label.text())
+        self.assertFalse(self.tab._buff_mod_only.isChecked())
+        self.tab._buff_mod_only.setChecked(True)
+        self.require_custom()
+
+    def test_bad_dmm_config_does_not_abort_base_extraction(self):
+        self.tab._buff_rust_lookup = {}
+        with patch("mod_items.locate_dmm", side_effect=ValueError("bad config")):
+            self.tab._buff_extract_rust()
+        self.assertIn(self.donor["key"],self.tab._buff_rust_lookup)
+        self.assertIn("bad config",self.tab._buff_status_label.text())
+
+
+    def test_checkbox_detects_changed_dmm_selection_after_previous_scan(self):
+        self.tab._buff_mod_only.setChecked(True)
+        self.tab._buff_mod_only.setChecked(False)
+        (self.root/"config.json").write_text(json.dumps({"modsPath":str(self.root/"mods"),"activeMods":[]}))
+        self.tab._buff_mod_only.setChecked(True)
+        self.assertEqual(self.tab._buff_items_table.rowCount(),0)
+        self.assertNotIn(991101, self.tab._buff_mod_added)
+
+
+    def _copy_from_result(self, key, drive):
+        from PySide6.QtWidgets import QMenu
+        from gui.iteminfo_index import IteminfoIndex
+        self.tab._index = IteminfoIndex(self.tab._buff_rust_items)
+        table = self.tab._buff_items_table
+        cell = next(table.item(r, 1) for r in range(table.rowCount())
+                    if table.item(r, 1).data(Qt.UserRole).item_key == key)
+        class CopyMenu(QMenu):
+            def exec(self, pos):
+                return next(a for a in self.actions() if a.text() == "Copy data to items")
+        with patch("PySide6.QtWidgets.QMenu", CopyMenu), patch.object(QDialog, "exec", drive):
+            self.tab._buff_items_context_menu(table.visualItemRect(cell).center())
+
+    def _editor_state(self):
+        controls = (self.tab._buff_search, self.tab._buff_items_table, self.tab._buff_stats_table)
+        return [(widget.parentWidget(), widget.parentWidget().isHidden(), widget.isHidden())
+                for widget in controls] + [table.selectionMode() for table in controls[1:]]
+
+    def test_copy_menu_without_selection_keeps_editor_controls(self):
+        from PySide6.QtWidgets import QLabel
+        self.tab._buff_search.setText("cloak")
+        self.tab._buff_search_items()
+        self.assertEqual(self.tab._buff_items_table.rowCount(), 2)
+        self.assertIsNone(self.tab._buff_current_item)
+        before = self._editor_state()
+        seen = []
+        def cancel(dlg):
+            seen.append([label.text() for label in dlg.findChildren(QLabel)])
+            self.assertEqual(self._editor_state(), before)
+            self.assertGreater(self.tab._buff_stats_table.rowCount(), 0)
+            return QDialog.Rejected
+        for key in (991101, self.donor["key"], 991101):
+            self.tab._buff_items_table.clearSelection()
+            self.tab._buff_current_item = None
+            self._copy_from_result(key, cancel)
+            self.assertEqual(self._editor_state(), before)
+            self.assertTrue(any(str(key) in title for title in seen[-1]))
+            self.assertEqual(self.tab._buff_current_item.item_key, key)
+        self.assertEqual(self.tab._buff_items_table.rowCount(), 2)
+        self.assertFalse(self.tab._buff_modified)
+
+    def test_copy_dialog_exception_leaves_editor_usable(self):
+        self.tab._buff_search.setText("991101")
+        self.tab._buff_search_items()
+        before = self._editor_state()
+        with patch.object(QDialog, "exec", side_effect=RuntimeError("interrupted")):
+            with self.assertRaisesRegex(RuntimeError, "interrupted"):
+                self.tab._open_item_copy_dialog(self.tab._buff_rust_lookup[991101])
+        self.assertEqual(self._editor_state(), before)
+        self.tab._buff_search.setText(str(self.donor["key"]))
+        self.tab._buff_search.returnPressed.emit()
+        self.assertEqual(self.tab._buff_current_item.item_key, self.donor["key"])
+
+    def test_copy_search_does_not_replace_clicked_donor_or_editor_results(self):
+        from PySide6.QtWidgets import QLineEdit, QTableWidget, QLabel, QListWidget
+        donor_key = self.donor["key"]
+        self.tab._buff_search.setText("cloak")
+        self.tab._buff_search_items()
+        self.tab._buff_current_item = next(x for x in self.tab._buff_items if x.item_key == donor_key)
+        self.tab._buff_rust_lookup[991101]["equip_passive_skill_list"] = [{"skill":376,"level":4}]
+        before = deepcopy(self.tab._buff_rust_lookup[991101])
+        def drive(dlg):
+            self.assertTrue(any("991101" in label.text() for label in dlg.findChildren(QLabel)))
+            search = dlg.findChild(QLineEdit, "copySearch")
+            targets = dlg.findChild(QTableWidget, "copyTargets")
+            buttons = {b.text():b for b in dlg.findChildren(QPushButton)}
+            for query, count in (("no-such-key",0), ("cloak",2), (str(donor_key),1)):
+                search.setText(query)
+                search.returnPressed.emit()
+                self.assertEqual(targets.rowCount(), count)
+                self.assertEqual(self.tab._buff_current_item.item_key, 991101)
+            targets.selectRow(0)
+            buttons["Add Selected"].click()
+            self.assertEqual(dlg.findChild(QListWidget).count(), 1)
+            buttons["Copy Passive Data"].click()
+            return QDialog.Accepted
+        self._copy_from_result(991101, drive)
+        self.assertIn({"skill":376,"level":4}, self.tab._buff_rust_lookup[donor_key]["equip_passive_skill_list"])
+        self.assertEqual(self.tab._buff_rust_lookup[991101], before)
+        self.assertEqual(self.tab._buff_search.text(), "cloak")
+        self.assertEqual(self.tab._buff_items_table.rowCount(), 2)
+
+
+    def test_copy_repeated_modal_close_preserves_editor(self):
+        from PySide6.QtCore import QTimer, QEvent
+        from PySide6.QtWidgets import QTableView
+        self.tab._buff_search.setText("991101")
+        self.tab._buff_search_items()
+        before = self._editor_state()
+        rows = []
+        def close_modal():
+            dialog = QApplication.activeModalWidget()
+            try:
+                stats = dialog.findChild(QTableView, "copyStats")
+                rows.append(stats.model().rowCount())
+            finally:
+                dialog.reject()
+        for _ in range(3):
+            QTimer.singleShot(0, close_modal)
+            self.tab._open_item_copy_dialog(self.tab._buff_rust_lookup[991101])
+            QApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+            self.assertEqual(self._editor_state(), before)
+            self.assertEqual(self.tab._buff_search.text(), "991101")
+            self.assertEqual(self.tab._buff_items_table.rowCount(), 1)
+        self.assertGreater(self.tab._buff_stats_table.rowCount(), 0)
+        self.assertEqual(rows, [self.tab._buff_stats_table.rowCount()] * 3)
+        self.assertFalse(self.tab._buff_modified)
+
 
 if __name__=="__main__":
     unittest.main(verbosity=2)

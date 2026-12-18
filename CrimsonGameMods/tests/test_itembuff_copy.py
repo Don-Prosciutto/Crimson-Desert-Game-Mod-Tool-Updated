@@ -7,11 +7,12 @@ import unittest
 from unittest.mock import patch
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QComboBox, QDialog, QMessageBox, QPushButton, QTableWidgetItem
+from PySide6.QtWidgets import QApplication, QComboBox, QDialog, QMessageBox, QPushButton, QTableView, QTableWidget, QTableWidgetItem
 
 source = Path(os.environ.get("CGM_SOURCE", Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(source / "CrimsonGameMods"))
 from gui.tabs.buffs_v319 import ItemBuffsTab
+from mod_items import ItemSource
 
 app = QApplication([])
 stat = lambda key, value: {"stat": key, "change_mb": value}
@@ -74,10 +75,10 @@ class CopyDataTest(unittest.TestCase):
                 if index >= 0:
                     combo.setCurrentIndex(index)
             for row in target_rows:
-                self.tab._buff_items_table.selectRow(row)
+                dlg.findChild(QTableWidget, "copyTargets").selectRow(row)
             btns["Add Selected"].click()
             for row in range(len(selections)):
-                stats_table.selectRow(row)
+                dlg.findChild(QTableView, "copyStats").selectRow(row)
             for name in buttons:
                 btns[name].click()
             return QDialog.Accepted
@@ -223,6 +224,18 @@ class CopyDataTest(unittest.TestCase):
         # after two additive copies, undo restores the state before the second one
         self.assertEqual(levels[0]["enchant_stat_data"]["max_stat_list"],
                          [stat(100, 11), stat(103, 12), stat(101, 4), stat(102, 6)])
+
+
+    def test_noop_does_not_erase_last_undo(self):
+        self.copy(["Copy Stat Data", "Copy Stat Data", "Undo last copy"], target_rows=(1,), mode="replace")
+        self.assertEqual(self.target, self.target_original)
+
+    def test_undo_restores_dirty_and_dependencies(self):
+        self.tab._buff_copy_dependencies = {"earlier.json"}
+        self.tab._buff_mod_item_sources = {1: ItemSource(creator="donor.json", mods=["donor.json"])}
+        self.copy(["Copy Stat Data", "Undo last copy"])
+        self.assertEqual(self.tab._buff_copy_dependencies, {"earlier.json"})
+        self.assertFalse(self.tab._buff_modified)
 
 
 if __name__ == "__main__":

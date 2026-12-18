@@ -1427,11 +1427,10 @@ class ItemBuffsTab(QWidget):
                 _w.setText(_label)
                 _r2.addWidget(_w)
         self._buff_mod_only = QCheckBox("Mod-added")
-        self._buff_mod_only.setToolTip("Show items added by enabled mods. Load from Game refreshes discovery.")
-        self._buff_mod_only.toggled.connect(
-            lambda checked: self._buff_search_items()
-            if self._buff_data is not None and (checked or self._buff_search.text().strip())
-            else self._buff_items_table.setRowCount(0))
+        self._buff_mod_only.setToolTip(
+            "Read enabled DMM mods and show added items. Uncheck to search all loaded items. "
+            "Load from Game refreshes the preview.")
+        self._buff_mod_only.toggled.connect(self._buff_toggle_mod_added)
         _r2.addWidget(self._buff_mod_only)
         _iv.addLayout(_r2)
         items_frame = build_items_frame()
@@ -3740,91 +3739,188 @@ class ItemBuffsTab(QWidget):
             "DMM mods add (read only), so you can find and edit them. An export that edits "
             "such an item needs that mod enabled and loaded before it in DMM.")
 
-        def toggled(on: bool) -> None:
-            self._config["itembuffs_read_dmm_items"] = bool(on)
-            self.config_save_requested.emit()
-            for other in getattr(self, "_dmm_items_actions", []):
-                if other is not act and other.isChecked() != bool(on):
-                    other.blockSignals(True)
-                    other.setChecked(bool(on))
-                    other.blockSignals(False)
-            self._buff_status_label.setText(
-                "Items from DMM mods: " + ("on" if on else "off") + " - click Load from game again.")
-        act.toggled.connect(toggled)
+        act.toggled.connect(self._buff_set_dmm_reading)
         self._dmm_items_actions = getattr(self, "_dmm_items_actions", []) + [act]
         menu.addAction("Show discovered mod items…", self._buff_show_mod_sources)
 
-    def _buff_discover_mod_items(self, raw: bytes, source: str) -> tuple[bytes, str]:
+    def _buff_set_dmm_reading(self, on: bool) -> None:
+        from PySide6.QtCore import QSignalBlocker
+        for action in getattr(self, "_dmm_items_actions", []):
+            with QSignalBlocker(action):
+                action.setChecked(on)
+        if self._config.get("itembuffs_read_dmm_items", False) != on:
+            self._config["itembuffs_read_dmm_items"] = on
+            self.config_save_requested.emit()
+        if not on:
+            self._buff_mod_only.setChecked(False)
+        self._buff_status_label.setText(
+            "Items from DMM mods: " + ("on" if on else "off") + " - applies on the next Load from Game.")
+
+    def _buff_clear_mod_filter(self) -> None:
+        from PySide6.QtCore import QSignalBlocker
+        with QSignalBlocker(self._buff_mod_only):
+            self._buff_mod_only.setChecked(False)
+
+    def _buff_toggle_mod_added(self, checked: bool) -> None:
+        """Opt in on first use. Unchecking only removes the display filter."""
+        if not checked:
+            if self._buff_data is not None and (
+                    self._buff_search.text().strip() or self._buff_category_filter.currentData() is not None):
+                self._buff_search_items()
+            else:
+                self._buff_items_table.setRowCount(0)
+            return
+        if self._buff_data is None:
+            self._buff_extract_rust()
+            if self._buff_data is None or getattr(self, "_buff_mod_discovery", None) is None:
+                self._buff_clear_mod_filter()
+                return
+        else:
+            try:
+                from pathlib import Path
+                result = getattr(self, "_buff_mod_discovery", None)
+                if result is None or (Path(result.dmm_dir) / "config.json").read_bytes() != result.config_bytes:
+                    self._buff_extend_with_dmm()
+            except Exception as exc:
+                self._buff_clear_mod_filter()
+                self._buff_discovery_failure(exc)
+                self._buff_status_label.setText(self._buff_discovery_error)
+                self._buff_status_label.setToolTip(self._buff_discovery_summary)
+                return
+        self._buff_set_dmm_reading(True)
+        self._buff_search_items()
+
+    def _buff_read_dmm_preview(self, raw: bytes, source: str):
         from mod_items import locate_dmm, load_items, rebase_overlay
-        self._buff_mod_discovery = None
-        self._buff_mod_added = set()
-        self._buff_mod_names = {}
-        self._buff_mod_item_sources = {}
-        self._buff_copy_dependencies = set()
-        self._buff_config_intents = []
-        self._buff_export_documents = {}
-        self._buff_discovery_summary = "Vanilla extraction; DMM discovery was not requested."
-        self._buff_discovery_error = ""
-        if getattr(self, "_buff_force_vanilla", False):
-            return raw, source
-        if not self._config.get("itembuffs_read_dmm_items", False):
-            self._buff_discovery_summary = (
-                "Items from DMM mods are not read. Turn on More > Read items from "
-                "enabled DMM mods, then Load from game again.")
-            return raw, source
         game = self._buff_patcher.game_path
         dmm_dir = locate_dmm(self._config, game)
         if not dmm_dir:
-            self._buff_discovery_summary = (
-                "No DMM configuration found. Set the DMM folder through "
-                "File > Check DMM Mods for Conflicts, then Load from Game again.")
+            raise ValueError("No matching DMM configuration found. Set the folder in "
+                             "File > Check DMM Mods for Conflicts.")
+        overlay = not source.startswith("vanilla")
+        baseline = (self._buff_vanilla_main + getattr(self, "_buff_vanilla_dlc", b"")
+                    if overlay else raw)
+        languages = {"en": "eng", "fr": "fre", "de": "ger", "ja": "jpn",
+                     "ko": "kor", "ru": "rus", "zh": "zho-cn", "ar": "ara",
+                     "es": "spa-es", "pt": "por-br", "it": "ita", "pl": "pol", "tr": "tur"}
+        language = self._config.get("default_lang", "en")
+
+        def progress(name):
+            from PySide6.QtCore import QEventLoop
+            self._buff_status_label.setText(f"Reading enabled DMM items: {name}")
+            QApplication.processEvents(QEventLoop.ExcludeUserInputEvents)
+
+        result = load_items(
+            bytes(baseline), dmm_dir, language=languages.get(language, language),
+            dlc_keys=self._buff_base_dlc_keys, dlc_tables=_DLC_TABLE_KEYS, progress=progress)
+        if overlay:
+            rebase_overlay(result, bytes(baseline), bytes(raw))
+        return result
+
+    def _buff_use_dmm_preview(self, result, source: str) -> None:
+        previous = getattr(self._buff_mod_discovery, "export_documents", {})
+        local = {k: v for k, v in self._buff_export_documents.items() if v != previous.get(k)}
+        self._buff_mod_discovery = result
+        self._buff_export_documents = {**result.export_documents, **local}
+        self._buff_mod_added = result.added_keys
+        discovered_dlc = set().union(*result.dlc_tables.values())
+        self._buff_dlc_keys = self._buff_base_dlc_keys | discovered_dlc
+        _DLC_ONLY_KEYS.clear()
+        _DLC_ONLY_KEYS.update(self._buff_dlc_keys)
+        self._buff_mod_names = result.names
+        self._buff_mod_item_sources = result.sources
+        self._buff_discovery_error = ""
+        lines = [f"DMM: {result.dmm_dir}",
+                 f"{len(self._buff_mod_added)} added item(s), {len(result.packages)} item package(s) read."]
+        external = [name for name in result.packages if name not in result.export_documents]
+        lines += ["", "Enabled source item packages in load order:", *external]
+        if result.export_documents:
+            lines += ["", "Previous CGM outputs (retained as your edits):", *result.export_documents]
+        if not source.startswith("vanilla"):
+            lines += ["", "Existing CGM overlay edits were preserved over the DMM preview."]
+        if result.notes:
+            lines += ["", "Preview issues:", *result.notes]
+        self._buff_discovery_summary = "\n".join(lines)
+        self._buff_status_label.setToolTip(self._buff_discovery_summary)
+
+    def _buff_extend_with_dmm(self) -> None:
+        """Load into a separate preview, then rebase the open draft over it."""
+        import zlib
+        from mod_items import merge_records
+        from itembuff_edits import refresh_sets, reapply_exports
+
+        source = getattr(self, "_buff_loaded_source", "vanilla")
+        result = self._buff_read_dmm_preview(self._buff_before_dmm, source)
+        baseline = zlib.compress(json.dumps(result.items).encode(), 1)
+        previous = {int(x["key"]): x for x in self._restore_original_items()}
+        draft = {int(x["key"]): x for x in self._buff_rust_items}
+        current = {int(x["key"]): x for x in result.items}
+        for key in draft.keys() - current.keys():
+            if key in previous and draft[key] != previous[key]:
+                raise ValueError(f"Item {key} has unsaved edits and is missing from the new preview. "
+                                 "Export your edits before reloading.")
+        merged = merge_records(current, previous, draft)
+        # Explicit config/import values count even when equal to the old baseline.
+        explicit = refresh_sets(self._buff_config_intents, self._buff_rust_items)
+        items = list(merged.values())
+        if explicit:
+            reapplied = reapply_exports(items, [{"targets": [{"file": "iteminfo.pabgb", "intents": explicit}]}])
+            if reapplied.skipped:
+                raise ValueError("Could not preserve an open item edit: " + reapplied.skipped[0])
+            items = reapplied.items
+        self._buff_set_serialized_items(items)
+        self._buff_rust_items_original_z = baseline
+        self._buff_effective_raw = result.body
+        self._buff_use_dmm_preview(result, source)
+        self._armor_catalog = []
+        try:
+            self._build_effect_catalog(self._buff_rust_items)
+        except Exception as exc:
+            log.warning("Item effect catalog refresh failed: %s", exc)
+
+    def _buff_discovery_failure(self, exc) -> None:
+        self._buff_discovery_error = f"DMM items could not be loaded: {exc}"
+        self._buff_discovery_summary = self._buff_discovery_error + "\nThe original table was kept."
+        log.warning("%s", self._buff_discovery_error)
+
+    def _buff_discovery_status(self) -> str:
+        if getattr(self, "_buff_discovery_error", ""):
+            return " " + self._buff_discovery_error
+        result = getattr(self, "_buff_mod_discovery", None)
+        if result is None:
+            return ""
+        message = f" DMM: {len(self._buff_mod_added)} added."
+        if result.notes:
+            message += f" {len(result.notes)} preview issue(s). See More > Show discovered mod items."
+        return message
+
+    def _buff_discover_mod_items(self, raw: bytes, source: str) -> tuple[bytes, str]:
+        from mod_items import ItemSource
+        self._buff_loaded_source = source
+        self._buff_before_dmm = raw
+        self._buff_base_dlc_keys = set(self._buff_dlc_keys)
+        self._buff_mod_discovery = None
+        self._buff_mod_added = set()
+        self._buff_mod_names = {}
+        self._buff_mod_item_sources = {
+            key: ItemSource(table=name) for name, keys in _DLC_TABLE_KEYS.items() for key in keys}
+        self._buff_copy_dependencies = set()
+        self._buff_config_intents = []
+        self._buff_export_documents = {}
+        self._buff_discovery_summary = "Vanilla extraction. Check Mod-added to read enabled DMM items."
+        self._buff_discovery_error = ""
+        if getattr(self, "_buff_force_vanilla", False):
+            self._buff_clear_mod_filter()
+            return raw, source
+        if not (self._config.get("itembuffs_read_dmm_items", False) or self._buff_mod_only.isChecked()):
             return raw, source
         try:
-            import dmm_parser
-            baseline = raw
-            overlay = None
-            if not source.startswith("vanilla"):
-                overlay = raw
-                baseline = self._buff_vanilla_main + getattr(self, "_buff_vanilla_dlc", b"")
-            languages = {"en": "eng", "fr": "fre", "de": "ger", "ja": "jpn",
-                         "ko": "kor", "ru": "rus", "zh": "zho-cn", "ar": "ara",
-                         "es": "spa-es", "pt": "por-br", "it": "ita", "pl": "pol", "tr": "tur"}
-            language = self._config.get("default_lang", "en")
-            def progress(name):
-                self._buff_status_label.setText(f"Reading enabled DMM items: {name}")
-                from PySide6.QtCore import QEventLoop
-                QApplication.processEvents(QEventLoop.ExcludeUserInputEvents)
-            result = load_items(
-                bytes(baseline), dmm_dir, language=languages.get(language, language),
-                dlc_keys=getattr(self, "_buff_dlc_keys", set()), dlc_tables=_DLC_TABLE_KEYS, progress=progress)
-            if overlay is not None:
-                rebase_overlay(result, bytes(baseline), bytes(overlay))
-            self._buff_mod_discovery = result
-            self._buff_export_documents = result.export_documents
-            self._buff_mod_added = result.added_keys
-            discovered_dlc = set().union(*(result.dlc_tables.values()))
-            self._buff_dlc_keys.update(discovered_dlc)
-            _DLC_ONLY_KEYS.update(discovered_dlc)
-            self._buff_mod_names = result.names
-            self._buff_mod_item_sources = result.sources
-            lines = [f"DMM: {dmm_dir}",
-                     f"{len(result.added_keys)} added item(s); {len(result.packages)} item package(s) read."]
-            external = [name for name in result.packages if name not in result.export_documents]
-            lines += ["", "Enabled source item packages in load order:", *external]
-            if result.export_documents:
-                lines += ["", "Previous CGM outputs (retained as your edits):", *result.export_documents]
-            if overlay is not None:
-                lines += ["", "Existing CGM overlay edits were preserved over the DMM preview."]
-            if result.notes:
-                lines += ["", "Preview issues:", *result.notes]
-            self._buff_discovery_summary = "\n".join(lines)
-            if result.packages or result.added_keys:
-                source += f" + DMM ({len(result.added_keys)} added items)"
+            result = self._buff_read_dmm_preview(raw, source)
+            self._buff_use_dmm_preview(result, source)
             return result.body, source
         except Exception as exc:
-            self._buff_discovery_summary = f"DMM item discovery failed: {exc}\nLoaded the extracted table unchanged."
-            self._buff_discovery_error = str(exc)
-            log.exception("DMM item discovery")
+            self._buff_clear_mod_filter()
+            self._buff_discovery_failure(exc)
             return raw, source
 
     def _buff_mod_source_tip(self, key: int) -> str:
@@ -4042,12 +4138,7 @@ class ItemBuffsTab(QWidget):
                 f"{len(self._buff_data):,} bytes, {len(self._buff_items)} items. "
                 f"Rust parse: {t1-t0:.2f}s, offset map: {t3-t2:.2f}s. "
                 f"Search to find items."
-                + (f" DMM: {len(self._buff_mod_added)} added."
-                   if getattr(self, "_buff_mod_discovery", None) else "")
-                + (" Preview issues: see More > Show discovered mod items."
-                   if getattr(getattr(self, "_buff_mod_discovery", None), "notes", []) else "")
-                + (" Items from DMM mods could NOT be read - hover here for details."
-                   if getattr(self, "_buff_discovery_error", "") else "")
+                + self._buff_discovery_status()
             )
             self._buff_status_label.setToolTip(self._buff_discovery_summary)
         except Exception as e:
@@ -4170,6 +4261,12 @@ class ItemBuffsTab(QWidget):
         # Load vanilla as baseline, mod as current state — same shape as Extract.
         self._buff_data = bytearray(mod_raw)
         self._buff_effective_raw = bytes(vanilla_raw)
+        self._buff_loaded_source = "vanilla"
+        self._buff_before_dmm = bytes(vanilla_raw)
+        self._buff_base_dlc_keys = set()
+        self._buff_dlc_keys = set()
+        _DLC_ONLY_KEYS.clear()
+        _DLC_TABLE_KEYS.clear()
         self._buff_mod_added = {int(it["key"]) for it in mod_items} - set(vanilla_by_key)
         self._buff_mod_names = {}
         self._buff_mod_item_sources = {}
@@ -4382,29 +4479,8 @@ class ItemBuffsTab(QWidget):
             labels[it.item_key] = name
         return labels, variant
 
-    @perf_log.timed
-    def _buff_search_items(self) -> None:
-        if self._buff_data is None:
-            self._buff_extract_rust()
-            if self._buff_data is None:
-                return
-
-        query = self._buff_search.text().strip()
-        # Category filter (None = no constraint). Allows browsing a category
-        # without typing — useful for "show me all OneHandBow items".
-        category_filter = None
-        cat_combo = getattr(self, "_buff_category_filter", None)
-        if cat_combo is not None:
-            category_filter = cat_combo.currentData()
-
-        mods_only = bool(getattr(self, "_buff_mod_only", None) and self._buff_mod_only.isChecked())
-        if not query and category_filter is None and not mods_only:
-            QMessageBox.information(
-                self, "No Search Term",
-                "Enter an item name or pick a category to filter by.",
-            )
-            return
-
+    def _buff_matching_items(self, query, category_filter, mods_only):
+        """Search the loaded records without changing the editor selection."""
         q = query.lower()
         results = []
         for item in self._buff_items:
@@ -4429,7 +4505,32 @@ class ItemBuffsTab(QWidget):
                 if cat != category_filter:
                     continue
             results.append(item)
+        return results
 
+    @perf_log.timed
+    def _buff_search_items(self) -> None:
+        if self._buff_data is None:
+            self._buff_extract_rust()
+            if self._buff_data is None:
+                return
+
+        query = self._buff_search.text().strip()
+        # Category filter (None = no constraint). Allows browsing a category
+        # without typing — useful for "show me all OneHandBow items".
+        category_filter = None
+        cat_combo = getattr(self, "_buff_category_filter", None)
+        if cat_combo is not None:
+            category_filter = cat_combo.currentData()
+
+        mods_only = bool(getattr(self, "_buff_mod_only", None) and self._buff_mod_only.isChecked())
+        if not query and category_filter is None and not mods_only:
+            QMessageBox.information(
+                self, "No Search Term",
+                "Enter an item name or pick a category to filter by.",
+            )
+            return
+
+        results = self._buff_matching_items(query, category_filter, mods_only)
         table = self._buff_items_table
         table.setSortingEnabled(False)
         table.setRowCount(len(results))
@@ -4516,7 +4617,7 @@ class ItemBuffsTab(QWidget):
         table.setSortingEnabled(True)
 
         self._buff_status_label.setText(
-            f"Found {len(results)} items matching '{query}'."
+            f"Found {len(results)} items matching '{query}'." + self._buff_discovery_status()
         )
 
         if len(results) == 1:
@@ -10162,13 +10263,13 @@ class ItemBuffsTab(QWidget):
             diffs = self._field_diff(skey, ikey, vanilla, item)
             intents.extend(diffs)
 
-        from itembuff_edits import refresh_sets, merge_intents
+        from itembuff_edits import refresh_sets, merge_refreshed_edits
         explicit = refresh_sets(getattr(self, "_buff_config_intents", []), self._buff_rust_items)
         explicit = [i for i in explicit
                     if i["field"].split(".", 1)[0].split("[", 1)[0] not in self._EXPORT_FIELD_BLACKLIST
                     and not (i["entry"] in self._CHARACTER_WEAPON_KEYS
                              and i["field"] in ("item_charge_type", "max_charged_useable_count", "respawn_time_seconds"))]
-        intents = merge_intents(explicit, intents)
+        intents = merge_refreshed_edits(explicit, intents)
 
         equip_intents = self._diff_staged_equipslotinfo()
         charinfo_intents = self._diff_staged_characterinfo()
@@ -10272,7 +10373,8 @@ class ItemBuffsTab(QWidget):
         doc = {'modinfo': modinfo, 'format': 3, 'format_minor': 1, 'targets': targets}
 
         try:
-            from itembuff_edits import compose_export, is_cgm_export, reapply_exports
+            from pathlib import Path
+            from itembuff_edits import compose_export, is_cgm_export, reapply_exports, write_export
             from updater import APP_VERSION
             filename = os.path.basename(path)
             candidates = [(name, doc) for name, doc in stored_exports.items()
@@ -10280,18 +10382,17 @@ class ItemBuffsTab(QWidget):
             if len(candidates) > 1:
                 raise ValueError("More than one loaded CGM output has this filename. Use a unique output filename.")
             previous = candidates[0][1] if candidates else None
-            if os.path.isfile(path):
-                with open(path, encoding="utf-8-sig") as existing:
-                    existing_doc = json.load(existing)
+            destination = Path(path)
+            previous_bytes = destination.read_bytes() if destination.is_file() else None
+            if previous_bytes is not None:
+                existing_doc = json.loads(previous_bytes.decode("utf-8-sig"))
                 if is_cgm_export(existing_doc):
                     previous = existing_doc
-            if previous is not None:
-                choice = self._buff_ask_export_merge(filename)
-                if choice == "replace":
-                    previous = None
-                elif choice != "keep":
-                    return
-            doc = compose_export(previous, doc, filename, self._buff_rust_items)
+            choice = self._buff_ask_export_merge(filename) if previous is not None else "replace"
+            if choice not in ("replace", "keep"):
+                return
+            doc = compose_export(previous, doc, filename, self._buff_rust_items,
+                                 keep_previous=(choice == "keep"))
             doc["modinfo"]["cgm_generator_version"] = APP_VERSION
             total = sum(len(target.get("intents", [])) for target in doc["targets"])
             if not total:
@@ -10307,10 +10408,7 @@ class ItemBuffsTab(QWidget):
             return
 
         try:
-            if os.path.isfile(path):
-                shutil.copy2(path, path + ".bak")     # the earlier export, just in case
-            with open(path, 'w', encoding='utf-8') as f:
-                json.dump(doc, f, indent=2, ensure_ascii=False, default=str)
+            write_export(destination, doc, previous_bytes)
             import copy as _copy
             cache_key = candidates[0][0] if candidates else filename
             self._buff_export_documents[cache_key] = _copy.deepcopy(doc)
@@ -10693,7 +10791,7 @@ class ItemBuffsTab(QWidget):
         if not getattr(self, "_buff_rust_items", None):
             QMessageBox.warning(self, "Save Config", "Load item definitions first.")
             return
-        from itembuff_edits import config_items, refresh_sets, merge_intents
+        from itembuff_edits import config_items, refresh_sets, merge_intents, merge_refreshed_edits
         baseline = {int(it["key"]): it for it in (self._restore_original_items() or [])}
         intents = []
         for doc in getattr(self, "_buff_export_documents", {}).values():
@@ -10707,7 +10805,7 @@ class ItemBuffsTab(QWidget):
             diffs.extend(self._field_diff(
                 item.get("string_key", ""), int(item["key"]),
                 baseline.get(int(item["key"]), {}), item))
-        items = config_items(self._buff_rust_items, merge_intents(intents, diffs))
+        items = config_items(self._buff_rust_items, merge_refreshed_edits(intents, diffs))
         if not items:
             QMessageBox.information(self, "Save Config", "No item edits to save.")
             return
@@ -11843,9 +11941,8 @@ class ItemBuffsTab(QWidget):
     def _buff_import_field_json(self) -> None:
         """Import a Format 3 field JSON mod and apply iteminfo intents to _buff_rust_items.
 
-        Only intents targeting 'iteminfo.pabgb' (or canonical 'item_info.pabgb') are
-        processed. Each intent sets the named field on the matching item so the change
-        shows up immediately when you select that item in the ItemBuffs view.
+        Accept main and DLC item targets. Preserve explicit requests even if
+        an enabled CGM output has already applied them to the preview.
         """
         if not getattr(self, '_buff_rust_items', None):
             QMessageBox.warning(self, "Import Field JSON",
@@ -11860,7 +11957,7 @@ class ItemBuffsTab(QWidget):
 
         try:
             import json as _json
-            with open(path, encoding='utf-8') as fh:
+            with open(path, encoding='utf-8-sig') as fh:
                 doc = _json.load(fh)
         except Exception as e:
             QMessageBox.critical(self, "Import Field JSON",
@@ -11873,19 +11970,15 @@ class ItemBuffsTab(QWidget):
                 f"Expected format 3, got '{fmt}'.\nOnly Format 3 field JSON mods are supported.")
             return
 
-        # Collect intents from all targets that match iteminfo
-        _ITEMINFO_TARGETS = {'iteminfo.pabgb', 'item_info.pabgb', 'iteminfo', 'item_info'}
+        from itembuff_edits import MISSING, get_field, merge_intents, refresh_sets, _put_field
+        from mod_items import table_stem
+        targets = doc.get("targets") or [{"file": doc.get("target", ""), "intents": doc.get("intents", [])}]
         intents = []
-        targets = doc.get('targets', [])
-        if not targets:
-            # Single-target format: top-level 'target' + 'intents'
-            tgt = doc.get('target', '')
-            if tgt.replace('_', '').lower().replace('.pabgb', '') in {'iteminfo', 'iteminfo'}:
-                targets = [{'file': tgt, 'intents': doc.get('intents', [])}]
-        for t in targets:
-            fname = t.get('file', '')
-            if fname.replace('_', '').lower().replace('.pabgb', '') in {'iteminfo', 'item_info'.replace('_', '')}:
-                intents.extend(t.get('intents', []))
+        for target in targets:
+            filename = target.get("file", "")
+            stem = table_stem(filename)
+            if stem == "iteminfo" or stem.startswith("iteminfo.dlc"):
+                intents.extend((filename, stem, intent) for intent in target.get("intents", []))
 
         if not intents:
             QMessageBox.warning(self, "Import Field JSON",
@@ -11898,118 +11991,91 @@ class ItemBuffsTab(QWidget):
         lk_key  = {int(it['key']): it for it in self._buff_rust_items if 'key' in it}
         lk_skey = {it.get('string_key', ''): it for it in self._buff_rust_items}
 
-        applied = 0
-        skip_meta     = 0   # _ prefixed fields / no value — expected, not a problem
-        skip_unknown  = 0   # item key not in loaded iteminfo — version mismatch?
-        skip_bad_path = 0   # nested field path not found on item
-        skip_bad_op   = 0   # op is not 'set' — unsupported operation type
-
-        for intent in intents:
-            op = intent.get('op', 'set')
-            if op not in ('set',):
+        applied = []
+        skip_meta = skip_unknown = skip_bad_path = skip_bad_op = 0
+        wrong_tables = {}
+        sources = getattr(self, "_buff_mod_item_sources", {})
+        tables = {table_stem(source.table) for source in sources.values()}
+        preview = getattr(self, "_buff_mod_discovery", None)
+        owned = [name for name in getattr(preview, "export_documents", {})
+                 if os.path.basename(name).casefold() == os.path.basename(path).casefold()]
+        effective = {int(x["key"]): x for x in preview.items} if owned else {}
+        conflicts = {}
+        for filename, stem, intent in intents:
+            if intent.get("op", "set") != "set":
                 skip_bad_op += 1
                 continue
-            field = intent.get('field', '')
-            new_val = intent.get('new')
-            if not field or field.startswith('_') or new_val is None:
+            field = intent.get("field", "")
+            value = intent.get("new")
+            if not field or field.startswith("_") or value is None:
                 skip_meta += 1
                 continue
-
-            # Resolve target item
-            item = None
-            raw_key = intent.get('key')
-            skey    = intent.get('entry', '')
-            if raw_key is not None:
-                item = lk_key.get(int(raw_key))
-            if item is None and skey:
-                item = lk_skey.get(skey)
+            try:
+                key = int(intent.get("key"))
+            except (TypeError, ValueError):
+                key = None
+            item = lk_key.get(key) or lk_skey.get(intent.get("entry") or None)
+            if stem != "iteminfo":
+                source = sources.get(int(item["key"])) if item else None
+                if stem not in tables or (item and (not source or table_stem(source.table) != stem)):
+                    wrong_tables[filename] = wrong_tables.get(filename, 0) + 1
+                    continue
             if item is None:
                 skip_unknown += 1
                 continue
-
-            # Handle nested field paths including array indices.
-            # Supports dot-separated paths with optional [N] index notation:
-            #   "drop_default_data.use_socket"            → dict.dict
-            #   "enchant_data_list[0].equip_buffs"        → list[0].dict
-            #   "prefab_data_list[1].tribe_gender_list"   → list[1].dict
-            import re as _re
-            _PART_RE = _re.compile(r'^([^\[]+)(?:\[(\d+)\])?$')
-            parts = field.split('.')
-            target_dict = item
-            for part in parts[:-1]:
-                if target_dict is None:
-                    break
-                m = _PART_RE.match(part)
-                if not m:
-                    target_dict = None
-                    break
-                key_name, idx = m.group(1), m.group(2)
-                if isinstance(target_dict, dict):
-                    target_dict = target_dict.get(key_name)
-                else:
-                    target_dict = None
-                    break
-                if idx is not None:
-                    if isinstance(target_dict, list):
-                        i = int(idx)
-                        target_dict = target_dict[i] if i < len(target_dict) else None
-                    else:
-                        target_dict = None
-            if target_dict is None:
+            existing = get_field(item, field)
+            if existing is MISSING or field in ("key", "string_key"):
                 skip_bad_path += 1
                 continue
-
-            # Leaf segment — also parse optional [N] index
-            leaf_m = _PART_RE.match(parts[-1])
-            if not leaf_m:
-                skip_bad_path += 1
-                continue
-            leaf_name, leaf_idx = leaf_m.group(1), leaf_m.group(2)
-            if leaf_idx is not None:
-                # e.g. field = "some_list[2]" — set element at index
-                arr = target_dict.get(leaf_name) if isinstance(target_dict, dict) else None
-                if isinstance(arr, list):
-                    i = int(leaf_idx)
-                    if i < len(arr):
-                        arr[i] = new_val
-                        applied += 1
-                    else:
-                        skip_bad_path += 1
-                else:
+            if isinstance(existing, dict) and isinstance(value, (int, float)):
+                if not existing or not set(existing) <= {"a", "b", "c"}:
                     skip_bad_path += 1
-                continue
-            leaf = leaf_name
-            existing = target_dict.get(leaf)
-            # Preserve dmm_parser {'a','b','c'} dict format for numeric fields
-            if isinstance(existing, dict) and isinstance(new_val, (int, float)):
-                target_dict[leaf] = {k: type(v)(new_val) for k, v in existing.items()}
-            else:
-                target_dict[leaf] = new_val
-            applied += 1
+                    continue
+                value = {k: type(v)(value) for k, v in existing.items()}
+            # Reimporting our own file can conceal a later DMM override.
+            # Only compare the mounted request with the clean preview.
+            item_key = int(item["key"])
+            if item_key in effective and get_field(effective[item_key], field) != value:
+                history = sources[item_key].mods if item_key in sources else []
+                for name in owned:
+                    if name in history and history[-1] != name:
+                        conflicts[(item_key, field)] = history[history.index(name) + 1:]
+            _put_field(item, field, value)
+            applied.append({"key": int(item["key"]), "field": field})
 
-        # Rebuild lookup after edits
-        self._buff_rust_lookup = {int(it['key']): it
-                                  for it in self._buff_rust_items if 'key' in it}
-        self._buff_modified = True
-        self._buff_refresh_stats()
+        if applied:
+            explicit = refresh_sets(applied, self._buff_rust_items)
+            self._buff_config_intents = merge_intents(getattr(self, "_buff_config_intents", []), explicit)
+            self._buff_modified = True
+            self._buff_refresh_stats()
 
-        import os as _os
-        total_skipped = skip_meta + skip_unknown + skip_bad_path + skip_bad_op
+        total_skipped = skip_meta + skip_unknown + skip_bad_path + skip_bad_op + sum(wrong_tables.values())
         skip_detail = ''
         if skip_meta:
             skip_detail += f'\n    {skip_meta} meta/comment fields (expected, not a problem)'
         if skip_unknown:
-            skip_detail += f'\n    {skip_unknown} unknown items (not in your iteminfo — version mismatch?)'
+            skip_detail += (f'\n    {skip_unknown} edits for unloaded items. '
+                            'Check Mod-added and the enabled source mods in DMM, then import again.')
+        for filename, count in wrong_tables.items():
+            skip_detail += f'\n    {count} edits for missing or mismatched DLC items in {filename}'
         if skip_bad_path:
             skip_detail += f'\n    {skip_bad_path} bad field paths (nested field not found on item)'
         if skip_bad_op:
             skip_detail += f'\n    {skip_bad_op} unsupported operations (only "set" is supported)'
 
+        conflict_note = ""
+        if conflicts:
+            later = sorted({os.path.basename(name) for names in conflicts.values() for name in names})
+            conflict_note = (
+                f"\n\n{len(conflicts)} imported value(s) differ from the enabled DMM preview. "
+                "Later mods also edit these items: " + ", ".join(later[:5]) +
+                "\n" + "\n".join(f"  {k}  {field}" for k, field in list(conflicts)[:5]))
+
         QMessageBox.information(self, 'Import Field JSON',
-            f"Imported '{_os.path.basename(path)}':\n\n"
-            f"  {applied} field(s) applied\n"
+            f"Imported '{os.path.basename(path)}':\n\n"
+            f"  {len(applied)} field(s) applied\n"
             f"  {total_skipped} intent(s) skipped"
-            + (f':{skip_detail}' if skip_detail else '') +
+            + (f':{skip_detail}' if skip_detail else '') + conflict_note +
             f"\n\nSelect any modified item to see the changes in the editor.")
 
 
@@ -13740,6 +13806,8 @@ class ItemBuffsTab(QWidget):
             reset_action = menu.addAction("Reset item to vanilla...")
 
         action = menu.exec(self._buff_items_table.viewport().mapToGlobal(pos))
+        if action is None:
+            return
         if action == fav_action:
             call_fav()
         elif rust_info is not None and self._index is not None:
@@ -13760,6 +13828,9 @@ class ItemBuffsTab(QWidget):
             elif action == dump_action:
                 self._dump_item_info(rust_info)
             elif action == copy_action:
+                # A context click need not select the row. Pin both the stats
+                # panel and the copy operation to the item under the pointer.
+                self._buff_items_table.selectRow(name_cell.row())
                 self._open_item_copy_dialog(rust_info)
             elif action == reset_action:
                 self._reset_item_to_vanilla(rust_info["key"])
@@ -13839,88 +13910,144 @@ class ItemBuffsTab(QWidget):
 
     def _open_item_copy_dialog(self, rust_info: dict) -> None:
         from copy import deepcopy
-        from PySide6.QtWidgets import QAbstractItemView
-        current_item = self._buff_current_item
-        display_name = lambda i: self._name_db.get_name(i.item_key) if hasattr(self, '_name_db') else i.name
+        from PySide6.QtWidgets import QAbstractItemView, QTableView
+        from gui.stat_rows import install as style_stats
 
-        search = self._buff_search
-        bit = self._buff_items_table
-        bst = self._buff_stats_table
+        donor_key = rust_info["key"]
+        editor = self._buff_items_table
+        if getattr(self._buff_current_item, "item_key", None) != donor_key:
+            # Selection signals may have been blocked or the same row may
+            # already be highlighted after a search cleared the stats panel.
+            for row in range(editor.rowCount()):
+                cell = editor.item(row, 1)
+                if cell and getattr(cell.data(Qt.UserRole), "item_key", None) == donor_key:
+                    editor.selectRow(row)
+                    if getattr(self._buff_current_item, "item_key", None) != donor_key:
+                        self._buff_item_selected()
+                    break
+        if (getattr(self._buff_current_item, "item_key", None) != donor_key
+                or self._buff_rust_lookup.get(donor_key) is not rust_info):
+            QMessageBox.warning(self, "Copy Item Data", "The source item changed. Select it again.")
+            return
 
-        def set_item():
-            self._buff_current_item = current_item
-            self._buff_refresh_stats()
+        def display_name(item):
+            name = getattr(self, "_buff_mod_names", {}).get(item.item_key)
+            if not name and self._name_db is not None:
+                name = self._name_db.get_name(item.item_key)
+            return item.name if not name or name.startswith("Unknown") else name
 
-        def refresh():
-            return (
-                list(map(lambda row: bst.item(row.row(), 0).data(Qt.UserRole + 1), bst.selectionModel().selectedRows())),
-                {item.item_key: item for item in map(lambda row: bit.item(row.row(), 1).data(Qt.UserRole), bit.selectionModel().selectedRows())}
-            )
-
-        search_parent = search.parentWidget()
-        search_parent_layout = search_parent.layout()
-        search_idx = search_parent_layout.indexOf(search)
-        search.returnPressed.connect(set_item)
-        search_parent.setVisible(False)
-
-        bit_parent = bit.parentWidget()
-        bit_parent_layout = bit_parent.layout()
-        bit_idx = bit_parent_layout.indexOf(bit)
-        bit_sm = bit.selectionMode()
-        bit.clearSelection()
-        bit.setSelectionMode(QAbstractItemView.SelectionMode.MultiSelection)
-        bit.selectionModel().selectionChanged.disconnect(self._buff_item_selected)
-        bit.customContextMenuRequested.disconnect(self._buff_items_context_menu)
-        bit_parent.setVisible(False)
-
-        bst_parent = bst.parentWidget()
-        bst_parent_layout = bst_parent.layout()
-        bst_idx = bst_parent_layout.indexOf(bst)
-        bst_sm = bst.selectionMode()
-        bst.clearSelection()
-        bst.setSelectionMode(QAbstractItemView.SelectionMode.MultiSelection)
-        bst.customContextMenuRequested.disconnect(self._buff_stats_context_menu)
-        bst_parent.setVisible(False)
-
-        def cleanup():
-            search_parent_layout.insertWidget(search_idx, search)
-            search.returnPressed.disconnect(set_item)
-            search_parent.setVisible(True)
-            bit.setSelectionMode(bit_sm)
-            bit.selectionModel().selectionChanged.connect(self._buff_item_selected)
-            bit.customContextMenuRequested.connect(self._buff_items_context_menu)
-            bit_parent_layout.insertWidget(bit_idx, bit)
-            bit_parent.setVisible(True)
-            bst.setSelectionMode(bst_sm)
-            bst.customContextMenuRequested.connect(self._buff_stats_context_menu)
-            bst_parent_layout.insertWidget(bst_idx, bst)
-            bst_parent.setVisible(True)
-            self._rebuild_index()
-
-        selected_items: dict = {}
-        selected_items_view = QListWidget()
-        selected_items_view.setMaximumHeight(120)
-        def reload_selected():
-            selected_items_view.clear()
-            self._buff_items_table.clearSelection()
-            selected_items_view.addItems(
-                map(lambda i: f"{display_name(i)} (ID: {i.item_key})",
-                    [i for i in selected_items.values() if i.item_key != self._buff_current_item.item_key]))
-
+        donor_name = display_name(self._buff_current_item)
         dlg = QDialog(self)
         dlg.setWindowTitle("Copy Item Data")
-        dlg.setMinimumHeight(750)
+        dlg.resize(1060, 730)
         root_layout = QVBoxLayout(dlg)
-        splitter = QSplitter(Qt.Orientation.Horizontal)
-        top_bar_wrap = QWidget()
-        top_bar = QHBoxLayout(top_bar_wrap)
-        bottom_bar_wrap = QWidget()
-        bottom_bar = QHBoxLayout(bottom_bar_wrap)
+        label = QLabel(f"Copying from {donor_name} (ID: {donor_key})")
+        label.setTextFormat(Qt.PlainText)
+        root_layout.addWidget(label)
 
+        # The editor retains ownership of every control, its connections and
+        # its original selection. The donor view shares only the read-only data.
+        donor_view = QTableView(dlg)
+        donor_view.setObjectName("copyStats")
+        donor_view.setModel(self._buff_stats_table.model())
+        style_stats(donor_view)
+        donor_view.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        targets_table = QTableWidget(0, 3, dlg)
+        targets_table.setObjectName("copyTargets")
+        targets_table.setHorizontalHeaderLabels(["ID", "Destination item", "Tier"])
+        targets_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
+        targets_table.horizontalHeader().setSortIndicator(-1, Qt.AscendingOrder)
+        targets_table.verticalHeader().setVisible(False)
+        targets_table.verticalHeader().setDefaultSectionSize(30)
+        targets_table.setShowGrid(False)
+        for view in (donor_view, targets_table):
+            view.setSelectionBehavior(QAbstractItemView.SelectRows)
+            view.setSelectionMode(QAbstractItemView.MultiSelection)
+            view.setEditTriggers(QAbstractItemView.NoEditTriggers)
+
+        search = QLineEdit(self._buff_search.text(), dlg)
+        search.setObjectName("copySearch")
+        search.setPlaceholderText("Search destinations by name or item ID")
+        search_btn = QPushButton("Search")
         add_btn = QPushButton("Add Selected")
-        add_btn.clicked.connect(lambda: [selected_items.update(refresh()[1]), reload_selected()])
         remove_btn = QPushButton("Remove Selected")
-        remove_btn.clicked.connect(lambda: [[selected_items.pop(k, None) for k in refresh()[1].keys()], reload_selected()])
+        top_bar = QHBoxLayout()
+        top_bar.addWidget(search, 1)
+        for button in (search_btn, add_btn, remove_btn):
+            top_bar.addWidget(button)
+        root_layout.addLayout(top_bar)
+        splitter = QSplitter(Qt.Horizontal, dlg)
+        splitter.addWidget(donor_view)
+        splitter.addWidget(targets_table)
+        root_layout.addWidget(splitter, 1)
+
+        selected_items = {}
+        selected_items_view = QListWidget(dlg)
+        selected_items_view.setMaximumHeight(120)
+        selected_items_view.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        root_layout.addWidget(selected_items_view)
+
+        def show_targets(items):
+            labels, _ = self._buff_display_labels(items)
+            targets_table.setSortingEnabled(False)
+            targets_table.clearSelection()
+            targets_table.setRowCount(len(items))
+            tiers = ("-", "Common", "Uncommon", "Rare", "Epic", "Legendary")
+            for row, item in enumerate(items):
+                key = item.item_key
+                title = labels[key] + ("  [DLC]" if key in _DLC_ONLY_KEYS else "")
+                name = QTableWidgetItem(title)
+                name.setData(Qt.UserRole, item)
+                name.setToolTip(item.name + self._buff_mod_source_tip(key))
+                if self._buff_icons_enabled and self._icon_cache is not None:
+                    self._buff_icon_into(name, key)
+                tier = self._buff_rust_lookup.get(key, {}).get("item_tier", 0) or 0
+                cells = (QTableWidgetItem(str(key)), name,
+                         QTableWidgetItem(tiers[tier] if tier in range(len(tiers)) else str(tier)))
+                for col, cell in enumerate(cells):
+                    if key == donor_key:
+                        cell.setFlags(cell.flags() & ~Qt.ItemIsSelectable)
+                    targets_table.setItem(row, col, cell)
+            targets_table.setSortingEnabled(True)
+
+        def search_targets():
+            query = search.text().strip()
+            category = self._buff_category_filter.currentData()
+            mods_only = self._buff_mod_only.isChecked()
+            if not query and category is None and not mods_only:
+                show_targets(initial)
+                return
+            show_targets(self._buff_matching_items(query, category, mods_only))
+
+        def selected_targets():
+            return {item.item_key: item for index in targets_table.selectionModel().selectedRows(1)
+                    if (item := index.data(Qt.UserRole)) is not None and item.item_key != donor_key}
+
+        def reload_selected():
+            selected_items_view.clear()
+            targets_table.clearSelection()
+            for key, item in selected_items.items():
+                row = QListWidgetItem(f"{display_name(item)} (ID: {key})")
+                row.setData(Qt.UserRole, key)
+                selected_items_view.addItem(row)
+
+        def add_selected():
+            selected_items.update(selected_targets())
+            reload_selected()
+
+        def remove_selected():
+            keys = {row.data(Qt.UserRole) for row in selected_items_view.selectedItems()}
+            for key in keys or selected_targets():
+                selected_items.pop(key, None)
+            reload_selected()
+
+        initial = [cell.data(Qt.UserRole) for row in range(editor.rowCount())
+                   if (cell := editor.item(row, 1)) and cell.data(Qt.UserRole) is not None]
+        show_targets(initial)
+        search.returnPressed.connect(search_targets)
+        search_btn.clicked.connect(search_targets)
+        add_btn.clicked.connect(add_selected)
+        remove_btn.clicked.connect(remove_selected)
 
         stat_fields = ("max_stat_list", "regen_stat_list", "stat_list_static",
                        "stat_list_static_level")
@@ -13969,7 +14096,12 @@ class ItemBuffsTab(QWidget):
                 "unk_u32_112": 0,
             }
 
+        # Snapshots belong to this modal dialog and its live destination dicts.
+        undo_state = None
+        copied = False
+
         def copy_data(donor, copy_type):
+            nonlocal undo_state, copied
             targets = [self._buff_rust_lookup[key] for key in selected_items
                        if key != donor["key"] and key in self._buff_rust_lookup]
             if not targets:
@@ -13977,7 +14109,8 @@ class ItemBuffsTab(QWidget):
                 return
 
             selected = copy_type == "selected"
-            rows = [row for row in refresh()[0] if row] if selected else []
+            rows = [data for index in donor_view.selectionModel().selectedRows()
+                    if (data := index.data(Qt.UserRole + 1))] if selected else []
             socket_ids = [row[1] for row in rows if row[0] == "socket"]
             add_mode = mode_box.currentData() == "add"
             if selected or copy_type in ("stats", "buffs", "passives"):
@@ -14101,20 +14234,22 @@ class ItemBuffsTab(QWidget):
                 QMessageBox.warning(dlg, "Copy Item Data", f"{exc}\n\nNo destination items were changed.")
                 return
 
-            self._buff_copy_undo = [(original, deepcopy(original)) for original, _ in pending]
-            undo_btn.setEnabled(bool(pending))
+            if pending:
+                undo_state = ([(original, deepcopy(original)) for original, _ in pending],
+                              self._buff_modified, set(getattr(self, "_buff_copy_dependencies", ())))
+                undo_btn.setEnabled(True)
             for original, updated in pending:
                 original.clear()
                 original.update(updated)
             changed = len(pending)
             if changed:
+                copied = True
                 donor_source = getattr(self, "_buff_mod_item_sources", {}).get(donor["key"])
                 if donor_source:
                     dependencies = getattr(self, "_buff_copy_dependencies", set())
                     dependencies.update(donor_source.mods)
                     self._buff_copy_dependencies = dependencies
                 self._buff_modified = True
-                self._buff_refresh_stats()
                 QMessageBox.information(dlg, "Copy Successful", f"Item data updated for {changed} item(s).")
             else:
                 QMessageBox.information(dlg, "Copy Item Data", "No destination items changed.")
@@ -14141,46 +14276,36 @@ class ItemBuffsTab(QWidget):
                             "Add up: stats are added together, buffs/passives keep the higher level.\n"
                             "Socket, gimmick and RAW copies always replace.")
         undo_btn = QPushButton("Undo last copy")
-        undo_btn.setEnabled(bool(getattr(self, "_buff_copy_undo", None)))
+        undo_btn.setEnabled(False)
 
         def undo_copy():
-            saved = getattr(self, "_buff_copy_undo", None) or []
+            nonlocal undo_state
+            if undo_state is None:
+                return
+            saved, self._buff_modified, self._buff_copy_dependencies = undo_state
             for original, before in saved:
                 original.clear()
                 original.update(before)
-            self._buff_copy_undo = []
+            undo_state = None
             undo_btn.setEnabled(False)
-            if saved:
-                self._buff_refresh_stats()
-                QMessageBox.information(dlg, "Undo last copy",
-                                        f"Restored {len(saved)} item(s) to before the last copy.")
+            QMessageBox.information(dlg, "Undo last copy",
+                                    f"Restored {len(saved)} item(s) to before the last copy.")
         undo_btn.clicked.connect(undo_copy)
 
-        top_bar.addWidget(self._buff_search)
-        top_bar.addWidget(add_btn)
-        top_bar.addWidget(remove_btn)
-        bottom_bar.addWidget(selected_btn)
-        bottom_bar.addWidget(gimmick_btn)
-        bottom_bar.addWidget(sockets_btn)
-        bottom_bar.addWidget(passive_btn)
-        bottom_bar.addWidget(stat_btn)
-        bottom_bar.addWidget(buff_btn)
-        bottom_bar.addWidget(raw_btn)
-        bottom_bar.addWidget(mode_box)
-        bottom_bar.addWidget(undo_btn)
-
-        splitter.addWidget(self._buff_stats_table)
-        splitter.addWidget(self._buff_items_table)
-        label = QLabel(f"Copying from {display_name(current_item)} to target items:")
-
-        root_layout.addWidget(top_bar_wrap)
-        root_layout.addWidget(splitter, 1)
-        root_layout.addWidget(label)
-        root_layout.addWidget(selected_items_view)
-        root_layout.addWidget(bottom_bar_wrap)
-
-        dlg.exec()
-        cleanup()
+        actions = QGridLayout()
+        for index, button in enumerate((selected_btn, stat_btn, buff_btn, passive_btn,
+                                        sockets_btn, gimmick_btn, raw_btn, undo_btn)):
+            actions.addWidget(button, index // 4, index % 4)
+        root_layout.addWidget(mode_box)
+        root_layout.addLayout(actions)
+        for button in dlg.findChildren(QPushButton):
+            button.setAutoDefault(False)
+        try:
+            dlg.exec()
+        finally:
+            dlg.deleteLater()
+            if copied:
+                self._rebuild_index()
 
     def _add_to_favorites(self, item) -> None:
         self._buff_status_label.setText(f"{item.name}({item.item_key}) added to favorites.")
